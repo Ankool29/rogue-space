@@ -28,7 +28,9 @@ void vertex() {
 	float l = length(v);
 	vec3 reste;
 	brume = atmosphere(o, v / l, l, 0.28, 5, reste);
-	passe = reste;
+	float t = voile_tempete(l);
+	brume = mix(brume, couleur_poussiere(), t);
+	passe = reste * (1.0 - t);
 }
 
 void fragment() {

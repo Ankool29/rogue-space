@@ -7,6 +7,7 @@ func _ready() -> void:
 	jeu = load("res://main.tscn").instantiate()
 	add_child(jeu)
 	jeu.set_process(false)
+	jeu.meteo.reste = 1.0e9  # temps calme, sauf quand on demande une tempête
 	DirAccess.make_dir_absolute("res://captures")
 	await vue("1_sol", func(v: Vol) -> void: pass)
 	await vue("2_bas", func(v: Vol) -> void: placer(v, v.relief.zone_plate(Reglages.DEPART), 45.0, false, 0.02))
@@ -17,6 +18,7 @@ func _ready() -> void:
 	await vol_continu()
 	await a_pied()
 	await doigts()
+	await tempete()
 	get_tree().quit()
 
 
@@ -174,3 +176,44 @@ func doigts() -> void:
 	r.append(["redécoller", not jeu.vol.pose and jeu.vol.alt_sol > 5.0])
 	for x: Array in r:
 		print("doigts : ", "ok     " if x[1] else "ÉCHEC  ", x[0])
+
+
+func tempete() -> void:
+	RenderingServer.render_loop_enabled = true
+	for cas: Array in [["b_annonce", Meteo.ANNONCE, 12.0, 0, Reglages.DEPART, true], ["c_legere", Meteo.TEMPETE, 60.0, 0, Reglages.DEPART, true],
+			["c_moyenne", Meteo.TEMPETE, 60.0, 1, Reglages.DEPART, true], ["c_violente", Meteo.TEMPETE, 60.0, 2, Reglages.DEPART, true],
+			["d_nuit", Meteo.TEMPETE, 60.0, 1, -Reglages.SOLEIL + Vector3(0.2, 0.3, 0), true], ["e_vol_legere", Meteo.TEMPETE, 60.0, 0, Reglages.DEPART, false],
+			["e_vol_moyenne", Meteo.TEMPETE, 60.0, 1, Reglages.DEPART, false], ["e_vol_violente", Meteo.TEMPETE, 60.0, 2, Reglages.DEPART, false], ["f_reveil", Meteo.CALME, 1.0e9, 0, Reglages.DEPART, true]]:
+		jeu.vol = Vol.new(jeu.relief, jeu.relief.zone_plate(cas[4]))
+		jeu.marche.vol = jeu.vol
+		jeu.tableau.vol = jeu.vol
+		jeu.a_pied = false
+		jeu.tableau.a_pied = false
+		jeu.survie.oxygene = 0.62
+		jeu.survie.chaleur = 0.2 if cas[0] == "c_violente" else 0.7
+		jeu.survie.sante = 0.55 if cas[0] == "c_violente" else 1.0
+		jeu.survie.carburant = 0.4
+		jeu.meteo.phase = cas[1]
+		jeu.meteo.reste = cas[2]
+		jeu.meteo.sorte = cas[3]
+		jeu.meteo.force = 0.0 if cas[1] == Meteo.CALME else jeu.meteo.intensite() * (0.11 if cas[1] == Meteo.ANNONCE else 1.0)
+		jeu._recentrer(true)
+		if cas[5]:
+			jeu._changer(true)
+		else:
+			placer(jeu.vol, jeu.relief.zone_plate(cas[4]), 40.0, false, 0.02)
+			jeu._vue = jeu.vol.base.get_rotation_quaternion()
+		jeu.decor._dernier = Vector3.ZERO
+		var pire := 0.0
+		for i in 70:
+			if i == 60 and cas[0] == "f_reveil":
+				jeu.survie.blesser(2.0, "Plus d'oxygène")
+			var t := Time.get_ticks_usec()
+			jeu._process(1.0 / 60.0)
+			pire = maxf(pire, (Time.get_ticks_usec() - t) / 1000.0)
+			if i % 5 == 0:
+				await get_tree().create_timer(0.02).timeout
+		for i in 3:
+			await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("res://captures/%s.png" % cas[0])
+		print("image ", cas[0], " pire %.1f ms" % pire, " à pied=", jeu.a_pied, " santé=%.2f" % jeu.survie.sante)

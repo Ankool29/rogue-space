@@ -17,6 +17,8 @@ const SENSIBILITE := 0.0062  # radians par point glissé
 
 var vol: Vol
 var marche: Marche
+var survie: Survie
+var meteo: Meteo
 var a_pied := false:
 	set(v):
 		a_pied = v
@@ -31,6 +33,10 @@ var _centre := Vector2.ZERO
 var _message := ""
 var _couleur := VERT
 var _fin := 0.0
+var _noir := 0.0  # secondes d'écran noir restantes
+var _cause := ""
+var _douleur := 0.0
+var _sante := 1.0
 var _t := 0.0
 var _police: Font = ThemeDB.fallback_font
 
@@ -44,6 +50,13 @@ func annoncer(texte: String, couleur: Color, duree := 2.5) -> void:
 	_message = texte
 	_couleur = couleur
 	_fin = _t + duree
+
+
+func evanouir(cause: String) -> void:
+	_cause = cause
+	_noir = 3.5
+	_fin = 0.0
+	_lacher()
 
 
 func _repos() -> Vector2:
@@ -78,7 +91,7 @@ func _diriger(v: Vector2) -> void:
 
 
 func _input(e: InputEvent) -> void:
-	if vol == null:
+	if vol == null or _noir > 0.8:
 		return
 	if e is InputEventScreenTouch:
 		var p: Vector2 = get_global_transform_with_canvas().affine_inverse() * e.position
@@ -139,14 +152,21 @@ func _regler_gaz(p: Vector2) -> void:
 
 func _process(dt: float) -> void:
 	_t += dt
+	_noir = maxf(_noir - dt, 0.0)
+	if survie:
+		_douleur = move_toward(_douleur, 1.0 if survie.sante < _sante - 0.0001 else 0.0, dt * 2.0)
+		_sante = survie.sante
 	queue_redraw()
 
 
 func _draw() -> void:
 	if vol == null:
 		return
+	if _douleur > 0.0 or survie.sante < Reglages.CRITIQUE:
+		_bords(maxf(_douleur, 0.5))
 	_manche()
 	_balise()
+	_jauges()
 	_texte(Vector2(size.x - 34, 138), "%d ips" % Engine.get_frames_per_second(), 11, DOUX)
 	if a_pied:
 		_saut()
@@ -159,8 +179,14 @@ func _draw() -> void:
 			_passage("sortir", 1.0)
 		else:
 			_train()
+	if meteo.phase == Meteo.ANNONCE:
+		_alerte("Tempête %s dans %d s" % [meteo.nom(), ceili(meteo.reste)])
+	elif meteo.phase == Meteo.TEMPETE and a_pied:
+		_alerte("Tempête %s" % meteo.nom() if meteo.sorte == 0 else "Tempête %s : rentre" % meteo.nom())
 	if a_pied:
 		pass
+	elif vol.panne and not vol.pose:
+		_texte(Vector2(size.x * 0.5, 178), "Panne sèche : pose-toi", 18, ROUGE)
 	elif vol.aide:
 		_texte(Vector2(size.x * 0.5, 178), "Sol trop proche", 18, ROUGE)
 	elif vol.alt > Reglages.LIMITE_ALT:
@@ -170,7 +196,12 @@ func _draw() -> void:
 		c.a = clampf((_fin - _t) * 2.0, 0.0, 1.0)
 		_texte(Vector2(size.x * 0.5, size.y * 0.27), _message, 24, c)
 	elif vol.pose and not a_pied:
-		_texte(Vector2(size.x * 0.5, size.y * 0.27), "Monte la poussée pour décoller", 19, TRAIT)
+		_texte(Vector2(size.x * 0.5, size.y * 0.27), "Monte la poussée pour décoller" if vol.peut_decoller else "Réservoir vide : attends un peu", 19, TRAIT)
+	if _noir > 0.0:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, clampf(_noir, 0.0, 1.0)))
+		if _noir > 0.8:
+			_texte(size * 0.5 - Vector2(0, 20), _cause, 26, ROUGE)
+			_texte(size * 0.5 + Vector2(0, 16), "Tu te réveilles à bord", 17, TRAIT)
 
 
 func _texte(p: Vector2, t: String, taille: int, c: Color) -> void:
@@ -178,6 +209,20 @@ func _texte(p: Vector2, t: String, taille: int, c: Color) -> void:
 	var o := p - Vector2(l * 0.5, 0)
 	draw_string_outline(_police, o, t, HORIZONTAL_ALIGNMENT_LEFT, -1, taille, 5, Color(0, 0, 0, 0.45 * c.a))
 	draw_string(_police, o, t, HORIZONTAL_ALIGNMENT_LEFT, -1, taille, c)
+
+
+## Bandeau sombre avec triangle, lisible même dans la poussière.
+func _alerte(t: String) -> void:
+	var l := _police.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 52.0
+	var r := Rect2((size.x - l) * 0.5, 190, l, 32)
+	var b := _boite()
+	b.bg_color = Color(0.05, 0.04, 0.05, 0.72)
+	draw_style_box(b, r)
+	var c := r.position + Vector2(20, 16)
+	draw_polyline([c + Vector2(-8, 7), c + Vector2(0, -8), c + Vector2(8, 7), c + Vector2(-8, 7)], ORANGE, 2.0, true)
+	draw_line(c + Vector2(0, -2), c + Vector2(0, 2), ORANGE, 2.0)
+	draw_circle(c + Vector2(0, 4.6), 1.1, ORANGE)
+	_texte(Vector2(r.get_center().x + 13, 212), t, 16, Color(1.0, 0.80, 0.58))
 
 
 func _instruments() -> void:
@@ -323,3 +368,77 @@ func _balise() -> void:
 		draw_polyline([p + Vector2(0, -8), p + Vector2(8, 0), p + Vector2(0, 8), p + Vector2(-8, 0), p + Vector2(0, -8)], ORANGE, 2.0, true)
 	var tp := Vector2(clampf(p.x, 60, size.x - 60), p.y + 26)
 	_texte(tp, ("vaisseau " if a_pied else "départ ") + _distance(balise_distance), 12, ORANGE)
+
+
+# --- Survie ---
+
+## Petites jauges rondes, en colonne en haut à gauche. Critique : plus grosse, rouge, nommée.
+func _jauges() -> void:
+	var y := 158.0
+	if a_pied or survie.oxygene < 0.99:
+		y = _jauge(y, survie.oxygene, "oxygène", _icone_oxygene)
+	if a_pied or survie.chaleur < 0.99:
+		y = _jauge(y, survie.chaleur, "froid", _icone_chaleur, "%d°" % roundi(survie.temperature) if a_pied else "")
+	if not a_pied:
+		y = _jauge(y, survie.carburant, "carburant", _icone_carburant)
+	if survie.sante < 0.99:
+		_jauge(y, survie.sante, "santé", _icone_sante)
+
+
+func _jauge(y: float, v: float, nom: String, icone: Callable, detail := "") -> float:
+	var critique := v < Reglages.CRITIQUE
+	var col := TRAIT
+	var r := 15.0
+	if critique:
+		var bat := 0.5 + 0.5 * sin(_t * 6.0)
+		col = ROUGE.lerp(Color(1.0, 0.75, 0.7), bat * 0.5)
+		r = 18.5 + bat * 1.5
+	elif v < 0.5:
+		col = ORANGE
+	var c := Vector2(36, y)
+	draw_circle(c, r, FOND)
+	draw_arc(c, r, 0, TAU, 36, Color(1, 1, 1, 0.16), 3.0, true)
+	if v > 0.005:
+		draw_arc(c, r, -PI * 0.5, -PI * 0.5 + TAU * v, 36, col, 3.0, true)
+	icone.call(c, col)
+	var t := nom if critique else detail
+	if t != "":
+		var o := c + Vector2(r + 8, 5)
+		draw_string_outline(_police, o, t, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color(0, 0, 0, 0.45))
+		draw_string(_police, o, t, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, col)
+	return y + 42.0
+
+
+func _icone_oxygene(c: Vector2, col: Color) -> void:
+	draw_arc(c + Vector2(-3, 1), 4.2, 0, TAU, 20, col, 1.8, true)
+	draw_arc(c + Vector2(4, 3), 2.3, 0, TAU, 14, col, 1.6, true)
+	draw_arc(c + Vector2(3, -5), 1.6, 0, TAU, 12, col, 1.4, true)
+
+
+func _icone_chaleur(c: Vector2, col: Color) -> void:
+	draw_line(c + Vector2(0, -7), c + Vector2(0, 4), col, 2.6, true)
+	draw_circle(c + Vector2(0, 5), 3.4, col)
+	for i in 3:
+		draw_line(c + Vector2(3.5, -6 + i * 3), c + Vector2(6, -6 + i * 3), col, 1.2)
+
+
+func _icone_carburant(c: Vector2, col: Color) -> void:
+	draw_colored_polygon([c + Vector2(0, -8), c + Vector2(4.6, 0), c + Vector2(4.8, 3), c + Vector2(2.8, 6),
+		c + Vector2(0, 7), c + Vector2(-2.8, 6), c + Vector2(-4.8, 3), c + Vector2(-4.6, 0)], col)
+
+
+func _icone_sante(c: Vector2, col: Color) -> void:
+	draw_line(c + Vector2(-6, 0), c + Vector2(6, 0), col, 3.4)
+	draw_line(c + Vector2(0, -6), c + Vector2(0, 6), col, 3.4)
+
+
+## Bords rouges quand on se blesse.
+func _bords(force: float) -> void:
+	var fort := Color(0.9, 0.08, 0.05, 0.38 * force)
+	var nul := Color(0.9, 0.08, 0.05, 0.0)
+	var l := 70.0
+	var a := [Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]
+	var b := [Vector2(l, l), Vector2(size.x - l, l), size - Vector2(l, l), Vector2(l, size.y - l)]
+	for i in 4:
+		var j := (i + 1) % 4
+		draw_polygon([a[i], a[j], b[j], b[i]], [fort, fort, nul, nul])

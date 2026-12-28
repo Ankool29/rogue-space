@@ -1,6 +1,6 @@
 # Étape 3 : survie
 
-Statut : Proposée (aucun code avant validation du joueur)
+Statut : Terminée (2026-12-28, confirmée sur téléphone)
 
 **Objectif :** hésiter à s'éloigner du vaisseau.
 
@@ -9,6 +9,7 @@ Statut : Proposée (aucun code avant validation du joueur)
 - **Température :** agréable le jour en plaine, froide la nuit et en altitude. La combinaison protège un temps, puis la santé baisse. On se réchauffe à bord.
 - **Carburant :** environ 10 minutes de vol, le décollage coûte cher. Réservoir vide : le vaisseau plane et descend, il ne tombe pas d'un coup.
 - **Tempête :** annoncée environ 40 secondes avant (ciel qui change, vent, alarme). Visibilité réduite, froid rapide, vent qui pousse à pied et en vol. Le vaisseau posé est un abri.
+- **Intensités (demande du joueur) :** légère (fréquente, surtout du vent), moyenne, violente (rare). Nom affiché dès l'annonce ; visibilité, froid et vent en dépendent, avec des accalmies.
 - **Chute :** une grosse chute blesse.
 - **Affichage :** petites icônes avec jauge, discrètes, qui ne grossissent et ne rougissent que lorsqu'elles deviennent critiques.
 
@@ -20,8 +21,8 @@ Statut : Proposée (aucun code avant validation du joueur)
 Récolte, scanner, réparations, autres planètes, autres dangers, sons.
 
 ## Critères de réussite, sur le téléphone
-- [ ] On regarde son oxygène avant de s'éloigner
-- [ ] Une jauge critique se remarque sans lire
-- [ ] La tempête se voit venir et donne envie de rentrer
-- [ ] Le carburant fait réfléchir sans agacer
-- [ ] Les ips restent stables pendant la tempête
+- [x] On regarde son oxygène avant de s'éloigner
+- [x] Une jauge critique se remarque sans lire
+- [x] La tempête se voit venir et donne envie de rentrer
+- [x] Le carburant fait réfléchir sans agacer
+- [x] Les ips restent stables pendant la tempête

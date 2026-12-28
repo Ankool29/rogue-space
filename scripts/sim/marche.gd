@@ -5,6 +5,8 @@ extends RefCounted
 const R := Reglages.RAYON
 const RAYON_CORPS := 0.35
 
+signal chute(vitesse: float)
+
 var relief: Relief
 var vol: Vol
 var pos := Vector3.ZERO  # sous les pieds
@@ -14,6 +16,7 @@ var corps := Vector3.FORWARD  # direction du corps
 var hausse := -0.12  # regard vers le haut ou le bas
 var manche := Vector2.ZERO
 var saut := false
+var vent := Vector3.ZERO  # dérive due à la tempête
 var au_sol := true
 var glisse := false
 
@@ -60,7 +63,7 @@ func pas(dt: float, obstacles: PackedVector4Array) -> void:
 	var allure := Reglages.VIT_MARCHE * minf(force / 0.7, 1.0)
 	if force > 0.7:
 		allure = lerpf(Reglages.VIT_MARCHE, Reglages.VIT_COURSE, (force - 0.7) / 0.3)
-	var voulu := (avant * manche.y + droite * manche.x).normalized() * allure
+	var voulu := (avant * manche.y + droite * manche.x).normalized() * allure + vent
 	var vv := vit.dot(haut)
 	var vh := vit - haut * vv
 	var n := _normale(haut, avant, droite)
@@ -83,9 +86,12 @@ func pas(dt: float, obstacles: PackedVector4Array) -> void:
 	var d := pos.normalized()
 	var sol := R + relief.hauteur_sol(d)
 	var dessus := pos.length() - sol
+	var tombait := not au_sol
 	if dessus <= 0.0 or (au_sol and dessus < 0.35):
 		pos = d * sol
 		au_sol = true
+		if tombait and vv < -Reglages.CHUTE_SANS_MAL:
+			chute.emit(-vv)
 		vv = 0.0
 	else:
 		au_sol = false

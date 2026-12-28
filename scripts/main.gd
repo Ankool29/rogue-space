@@ -15,6 +15,10 @@ var marche: Marche
 var astronaute := Astronaute.new()
 var decor: Decor
 var a_pied := false
+var survie := Survie.new()
+var meteo := Meteo.new()
+var _poussiere := MultiMeshInstance3D.new()
+var _souffle := Vector3.ZERO  # déplacement cumulé de la poussière
 var origine := Vector3.ZERO  # point de la planète placé en (0, 0, 0)
 var _soleil := DirectionalLight3D.new()
 var _ciel := MeshInstance3D.new()
@@ -37,12 +41,16 @@ var _images := 0
 func _ready() -> void:
 	vol = Vol.new(relief, relief.zone_plate(Reglages.DEPART))
 	vol.contact.connect(_au_contact)
+	vol.decollage.connect(survie.decoller)
+	survie.evanoui.connect(_reveil)
+	meteo.annonce.connect(func() -> void: Input.vibrate_handheld(200))
 	_depart = vol.pos
 	origine = vol.pos
 	planete = Planete.new(relief)
 	add_child(planete)
 	add_child(vaisseau)
 	marche = Marche.new(relief, vol)
+	marche.chute.connect(_apres_chute)
 	add_child(astronaute)
 	astronaute.visible = false
 	decor = Decor.new(relief)
@@ -58,6 +66,8 @@ func _ready() -> void:
 	couche.add_child(tableau)
 	tableau.vol = vol
 	tableau.marche = marche
+	tableau.survie = survie
+	tableau.meteo = meteo
 	tableau.sortir.connect(_changer.bind(true))
 	tableau.monter.connect(_changer.bind(false))
 	_vue = vol.base.get_rotation_quaternion()
@@ -92,11 +102,25 @@ func _decor() -> void:
 	boule.rings = 16
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/ciel.gdshader")
+	mat.render_priority = -10  # avant la poussière et les flammes
 	boule.material = mat
 	_ciel.mesh = boule
 	_ciel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ciel.extra_cull_margin = 16000.0
 	add_child(_ciel)
+	var filet := QuadMesh.new()
+	var mat_p := ShaderMaterial.new()
+	mat_p.shader = load("res://shaders/poussiere.gdshader")
+	filet.material = mat_p
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = filet
+	mm.instance_count = 1400
+	_poussiere.multimesh = mm
+	_poussiere.custom_aabb = AABB(Vector3.ONE * -9000.0, Vector3.ONE * 18000.0)
+	_poussiere.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_poussiere.visible = false
+	add_child(_poussiere)
 	# Balise au point de départ, posée à côté du vaisseau.
 	var d := (_depart + vol.base.x * 14.0).normalized()
 	var mat_b := StandardMaterial3D.new()
@@ -121,6 +145,7 @@ func _decor() -> void:
 func _process(dt: float) -> void:
 	dt = minf(dt, 0.1)
 	_t += dt
+	_climat(dt)
 	var n := ceili(dt / 0.017)
 	if a_pied:
 		var obstacles := decor.obstacles(marche.pos, vol)
@@ -129,9 +154,58 @@ func _process(dt: float) -> void:
 	else:
 		for i in n:
 			vol.pas(dt / n)
+	_survivre(dt)
 	_recentrer(false)
 	_afficher(dt)
 	_regler_finesse(dt)
+
+
+static func _jour(p: Vector3) -> float:
+	return smoothstep(-0.16, 0.14, p.normalized().dot(Reglages.SOLEIL.normalized()))
+
+
+## Tempête : vent sur le joueur, voile et poussière à l'écran.
+func _climat(dt: float) -> void:
+	meteo.pas(dt)
+	var p := marche.pos if a_pied else vol.pos
+	var f := meteo.locale(p.length() - R)
+	var dir := meteo.direction(p.normalized())
+	vol.vent = dir * f * meteo.rafale() * Reglages.VENT_VOL
+	marche.vent = dir * f * meteo.rafale() * Reglages.VENT_PIED
+	_souffle += dir * (4.0 + 22.0 * f) * dt
+	_poussiere.visible = f > 0.02
+	if _poussiere.visible:
+		(_poussiere.multimesh.mesh as QuadMesh).material.set_shader_parameter("vent", _souffle)
+	RenderingServer.global_shader_parameter_set("tempete", f)
+	RenderingServer.global_shader_parameter_set("vent_dir", dir)
+	RenderingServer.global_shader_parameter_set("jour_local", _jour(p))
+
+
+func _survivre(dt: float) -> void:
+	var p := marche.pos if a_pied else vol.pos
+	var alt := p.length() - R
+	survie.pas(dt, a_pied, marche.manche.length(), vol, _jour(p), alt, meteo.locale(alt))
+
+
+## Santé à zéro : réveil à bord (la mort définitive viendra à l'étape 6).
+func _reveil(cause: String) -> void:
+	if a_pied:
+		a_pied = false
+		tableau.a_pied = false
+		astronaute.visible = false
+		_soleil.directional_shadow_max_distance = 140.0
+		vol.gaz = 0.0
+	else:
+		vol.ramener_au_sol()
+	_fondu = 0.0
+	_vue = vol.base.get_rotation_quaternion()
+	tableau.evanouir(cause)
+
+
+func _apres_chute(vitesse: float) -> void:
+	survie.blesser((vitesse - Reglages.CHUTE_SANS_MAL) / (Reglages.CHUTE_MORTELLE - Reglages.CHUTE_SANS_MAL), "Mauvaise chute")
+	tableau.annoncer("Mauvaise chute", Tableau.ROUGE, 1.6)
+	Input.vibrate_handheld(150)
 
 
 ## Passe du vaisseau à la marche, ou l'inverse.
@@ -253,6 +327,7 @@ func _au_contact(resultat: String, vn: float) -> void:
 		"brutal":
 			tableau.annoncer("Atterrissage brutal", Tableau.ORANGE)
 			_secousse = 1.0
+			survie.blesser(0.12, "Atterrissage brutal")
 			Input.vibrate_handheld(120)
 		"frotte":
 			tableau.annoncer("Tu frottes le sol", Tableau.ORANGE, 1.2)
@@ -261,5 +336,6 @@ func _au_contact(resultat: String, vn: float) -> void:
 		"rate":
 			tableau.annoncer("Raté (%d m/s) : on te replace" % roundi(vn), Tableau.ROUGE, 3.5)
 			_secousse = 1.2
+			survie.blesser(0.4, "Écrasement")
 			Input.vibrate_handheld(300)
 			_vue = vol.base.get_rotation_quaternion()

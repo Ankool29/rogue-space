@@ -14,6 +14,7 @@ Godot **4.8-stable**, rendu Mobile, GDScript. Le joueur développe et teste uniq
 - `scripts/sim/relief.gd` : forme de la planète depuis une graine, tableaux des morceaux, sol de contact.
 - `scripts/sim/vol.gd` : pilotage, gravité, contact au sol. Aucun affichage, coordonnées de planète.
 - `scripts/sim/marche.gd` : astronaute à pied (marche, saut, glissade, obstacles).
+- `scripts/sim/survie.gd`, `meteo.gd` : réserves (oxygène, chaleur, santé, carburant) et cycle des tempêtes.
 - `scripts/sim/semis.gd` : emplacements du décor, tuile par tuile, depuis la graine.
 - `scripts/rendu/planete.gd` : choix, calcul en arrière-plan et affichage des morceaux.
 - `scripts/rendu/vaisseau.gd` : maille du vaisseau, train, flammes, phare.

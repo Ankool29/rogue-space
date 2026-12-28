@@ -19,6 +19,9 @@ var alt := 0.0  # au-dessus du rayon moyen
 var alt_sol := 0.0  # sous les pieds
 var roulis := 0.0  # inclinaison visuelle
 var assiette := 0.0  # inclinaison visuelle en mode atterrissage
+var panne := false  # réservoir vide
+var peut_decoller := true
+var vent := Vector3.ZERO  # accélération due à la tempête
 var aide := false  # l'aide au redressement agit
 var _taux := Vector2.ZERO
 
@@ -56,7 +59,7 @@ func pas(dt: float) -> void:
 	aide = false
 	if pose:
 		vit = Vector3.ZERO
-		if gaz < 0.58:
+		if gaz < 0.58 or not peut_decoller:
 			return
 		pose = false
 		vit = pos.normalized() * 2.0
@@ -66,6 +69,7 @@ func pas(dt: float) -> void:
 		_atterrissage(dt, avant_haut)
 	else:
 		_croisiere(dt, avant_haut)
+	vit += vent * dt
 	pos += vit * dt
 	# Le nez suit la courbure de la planète, de moins en moins en s'éloignant.
 	var haut := pos.normalized()
@@ -99,7 +103,12 @@ func _croisiere(dt: float, haut: Vector3) -> void:
 			base = base.rotated(base.x, clampf((14.0 - marge) / 25.0, 0.0, 1.0) * 1.0 * dt)
 	avant = -base.z
 	var v_max := lerpf(Reglages.VIT_MAX_ESPACE, Reglages.VIT_MAX_AIR, atmo)
-	vit = vit.lerp(avant * gaz * v_max, 1.0 - exp(-lerpf(0.7, 1.4, atmo) * dt))
+	var but := avant * gaz * v_max
+	if panne:
+		# Moteurs éteints : on plane, sans pouvoir remonter.
+		but = avant * 45.0
+		but -= haut * (maxf(but.dot(haut), 0.0) + 5.0 + maxf(alt, 0.0) * 0.05)
+	vit = vit.lerp(but, 1.0 - exp(-lerpf(0.7, 1.4, atmo) * dt))
 	var portance := clampf(vit.dot(avant) / Reglages.VIT_PORTANCE, 0.0, 1.0)
 	vit -= haut * Reglages.GRAVITE * pow(R / pos.length(), 2.0) * (1.0 - portance) * dt
 	# Bord de la zone de jeu : freine ce qui s'éloigne.
@@ -120,6 +129,8 @@ func _atterrissage(dt: float, haut: Vector3) -> void:
 		vv = -Reglages.VIT_DESCENTE * (0.45 - gaz) / 0.45
 	elif gaz > 0.55:
 		vv = Reglages.VIT_MONTEE * (gaz - 0.55) / 0.45
+	if panne:
+		vv = -(3.0 + clampf(alt_sol - 40.0, 0.0, 200.0) * 0.1)
 	vv = maxf(vv, -(4.5 + maxf(alt_sol, 0.0) * 0.3))  # freine près du sol, sans tout faire
 	vit = vit.lerp(cible.z * -manche.y * Reglages.VIT_TRANSLATION + haut * vv, 1.0 - exp(-1.6 * dt))
 	roulis = lerpf(roulis, -manche.x * 0.15, 1.0 - exp(-4.0 * dt))
@@ -192,7 +203,16 @@ func _toucher() -> void:
 		_rater(vn)
 
 
-## Étape 1 : pas encore de mort, on repart en vol stationnaire au-dessus.
+## Remet le vaisseau posé sur le plat le plus proche.
+func ramener_au_sol() -> void:
+	var d := relief.zone_plate(pos)
+	pos = d * (R + relief.hauteur_sol(d) + 5.0)
+	base = _horizontale(d, -base.z)
+	_poser(_sous_les_pieds())
+	_mesurer()
+
+
+## Pas encore de mort définitive, on repart en vol stationnaire au-dessus.
 func _rater(vn: float) -> void:
 	var haut := pos.normalized()
 	pos = haut * (R + relief.hauteur_sol(haut) + 45.0)
