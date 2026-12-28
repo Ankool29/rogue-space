@@ -1,6 +1,6 @@
 # Étape 4 : un système solaire
 
-Statut : En cours (validée par le joueur le 2026-12-28, à confirmer sur téléphone)
+Statut : Terminée (2026-12-28, validée par le joueur)
 
 **Objectif :** quitter une planète, en rejoindre une autre et s'y poser, sans écran de chargement.
 
@@ -17,9 +17,9 @@ Statut : En cours (validée par le joueur le 2026-12-28, à confirmer sur télé
 Autres étoiles et carte des routes (étape 6), récolte (étape 5), créatures, sons.
 
 ## Critères de réussite, sur le téléphone
-- [ ] Aller sur une autre planète et s'y poser sans coupure
-- [ ] Reconnaître le type d'une planète de loin
-- [ ] Chaque type se joue différemment
-- [ ] Voir le jour et la nuit défiler
-- [ ] Deux univers se ressemblent peu
-- [ ] Ips stables, y compris à l'arrivée sur une planète
+- [x] Aller sur une autre planète et s'y poser sans coupure
+- [x] Reconnaître le type d'une planète de loin
+- [x] Chaque type se joue différemment
+- [x] Voir le jour et la nuit défiler
+- [x] Deux univers se ressemblent peu
+- [x] Ips stables, y compris à l'arrivée sur une planète
