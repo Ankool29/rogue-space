@@ -1,6 +1,6 @@
 # Étape 3 : survie
 
-Statut : En cours (validée par le joueur le 2026-12-28, à confirmer sur téléphone)
+Statut : Terminée (2026-12-28, confirmée sur téléphone)
 
 **Objectif :** hésiter à s'éloigner du vaisseau.
 
@@ -21,8 +21,8 @@ Statut : En cours (validée par le joueur le 2026-12-28, à confirmer sur télé
 Récolte, scanner, réparations, autres planètes, autres dangers, sons.
 
 ## Critères de réussite, sur le téléphone
-- [ ] On regarde son oxygène avant de s'éloigner
-- [ ] Une jauge critique se remarque sans lire
-- [ ] La tempête se voit venir et donne envie de rentrer
-- [ ] Le carburant fait réfléchir sans agacer
-- [ ] Les ips restent stables pendant la tempête
+- [x] On regarde son oxygène avant de s'éloigner
+- [x] Une jauge critique se remarque sans lire
+- [x] La tempête se voit venir et donne envie de rentrer
+- [x] Le carburant fait réfléchir sans agacer
+- [x] Les ips restent stables pendant la tempête
