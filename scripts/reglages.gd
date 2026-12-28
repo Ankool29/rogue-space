@@ -40,3 +40,18 @@ const POSE_PENTE := 0.22  # environ 13 degrés
 const BRUTAL_VN := 9.0
 const BRUTAL_VH := 12.0
 const BRUTAL_PENTE := 0.45  # environ 26 degrés
+
+# --- À pied ---
+const GRAVITE_PIED := 7.0
+const VIT_MARCHE := 3.0
+const VIT_COURSE := 7.0
+const VIT_SAUT := 4.6
+const PENTE_GLISSE := 0.66  # environ 38 degrés
+const VIT_GLISSE := 6.0
+const PORTEE_MONTER := 8.0  # distance pour remonter à bord
+
+# --- Décor ---
+const DECOR_NIVEAU := 6  # tuiles d'environ 37 m
+const DECOR_PORTEE := 210.0
+const DECOR_ALT := 260.0  # au-dessus, rien n'est visible
+const DECOR_PAR_TUILE := 26
