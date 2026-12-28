@@ -301,6 +301,11 @@ func voyage() -> void:
 				v.manche = Vector2.ZERO
 		else:
 			v.gaz = 0.1 if v.alt_sol > 60.0 else (0.25 if v.alt_sol > 12.0 else 0.36)
+			# Avance tant que le sol dessous est trop en pente.
+			var pente := Vol._normale(v._sous_les_pieds()).angle_to(v.pos.normalized())
+			v.manche.y = 1.0 if pente > 0.18 and v.alt_sol > 4.0 else 0.0
+			if pente > 0.18 and v.alt_sol < 25.0:
+				v.gaz = 0.6
 		var u := Time.get_ticks_usec()
 		jeu._process(1.0 / 60.0)
 		couts.append((Time.get_ticks_usec() - u) / 1000.0)

@@ -31,6 +31,7 @@ var _soleil := DirectionalLight3D.new()
 var _ciel := MeshInstance3D.new()
 var _ciel_mat: ShaderMaterial
 var _alerte_espace := ""
+var _a_presenter := false
 var _balise := Node3D.new()
 var _depart := Vector3.ZERO
 var _vue := Quaternion.IDENTITY
@@ -61,7 +62,7 @@ func _ready() -> void:
 	soleil = systeme.soleil(ici, 0.0)
 	meteo.changer(relief.monde)
 	vol = Vol.new(relief, relief.zone_plate(systeme.lieu_depart()))
-	vol.arrive.connect(func() -> void: tableau.annoncer("Arrivée : %s" % relief.monde.nom, Tableau.VERT))
+	vol.arrive.connect(func() -> void: tableau.annoncer("Arrivée", Tableau.VERT, 1.5))
 	vol.contact.connect(_au_contact)
 	vol.decollage.connect(survie.decoller)
 	survie.evanoui.connect(_reveil)
@@ -190,6 +191,9 @@ func _jour(p: Vector3) -> float:
 
 ## Rotation des planètes, changement de repère, propulsion.
 func _naviguer(dt: float) -> void:
+	if _a_presenter and vol.alt < 3500.0:
+		_a_presenter = false
+		tableau.presenter(relief.monde)
 	if not vol.pose:
 		var a := systeme.devier(ici, vol, dt)
 		_vue = Quaternion(Vector3.UP, a) * _vue
@@ -247,7 +251,7 @@ func _passer(j: int) -> void:
 	soleil = systeme.soleil(ici, temps)
 	_ambiance()
 	_recentrer(true)
-	tableau.presenter(relief.monde)
+	_a_presenter = true
 
 
 ## Couleurs de l'air de la planète où l'on est.
