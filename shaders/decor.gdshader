@@ -7,6 +7,7 @@ uniform vec3 vaisseau;  // vaisseau posé, ou zéro
 uniform float portee = 200.0;
 uniform float vent = 0.0;
 uniform float jour = 1.0;
+uniform vec3 teinte_type = vec3(1.0);
 
 varying vec3 brume;
 varying vec3 passe;
@@ -17,11 +18,10 @@ void vertex() {
 	s *= smoothstep(5.5, 7.5, distance(c, vaisseau));
 	VERTEX *= s;
 	VERTEX.xz += vent * VERTEX.y * vec2(sin(TIME * 1.7 + c.x * 0.3), cos(TIME * 1.3 + c.z * 0.3));
-	vec3 o = CAMERA_POSITION_WORLD - centre_planete;
-	vec3 v = c - o;
+	vec3 v = c + centre_planete - CAMERA_POSITION_WORLD;
 	float l = max(length(v), 0.01);
 	vec3 reste;
-	brume = atmosphere(o, v / l, l, 0.28, 3, reste);
+	brume = atmosphere(air_ici(), CAMERA_POSITION_WORLD, v / l, l, 0.28, 3, reste);
 	float t = voile_tempete(l);
 	brume = mix(brume, couleur_poussiere(), t);
 	passe = reste * (1.0 - t);
@@ -30,8 +30,9 @@ void vertex() {
 void fragment() {
 	vec3 ambiance = mix(vec3(0.05, 0.06, 0.10), vec3(0.24, 0.28, 0.36), jour);
 	float lueur = step(COLOR.a, 0.5);
-	ALBEDO = COLOR.rgb * passe;
-	EMISSION = COLOR.rgb * passe * mix(ambiance, vec3(mix(0.85, 0.35, jour)), lueur) + brume;
+	vec3 c = COLOR.rgb * teinte_type;
+	ALBEDO = c * passe;
+	EMISSION = c * passe * mix(ambiance, vec3(mix(0.85, 0.35, jour)), lueur) + brume;
 	ROUGHNESS = 1.0;
 }
 

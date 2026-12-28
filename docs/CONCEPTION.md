@@ -8,9 +8,9 @@ Tu sautes de planète en planète avec un vaisseau fragile, en te posant juste a
 1. Décoller et se poser
 2. À pied
 3. Survie : oxygène, température, carburant, tempête
-4. Récolte : scanner, ressources, réparations
-5. Plusieurs planètes : quatre types, voyage entre elles
-6. Partie complète : routes, signal final, mort définitive, sauvegarde
+4. Système solaire : planètes générées, orbites, voyage (avancé à la demande du joueur)
+5. Récolte : scanner, ressources, réparations
+6. Partie complète : autres étoiles, routes, signal final, mort définitive, sauvegarde
 7. Vie : faune, flore, grottes, ruines
 8. Après la mort : carnet, vaisseaux, épave
 9. Finitions : sons, équilibrage, optimisation

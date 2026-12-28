@@ -41,6 +41,26 @@ centre_planete={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
+air_rayon={
+"type": "float",
+"value": 1500.0
+}
+air_beta={
+"type": "vec3",
+"value": Vector3(0.0011, 0.0021, 0.0036)
+}
+air_couchant={
+"type": "vec3",
+"value": Vector3(2.1, 0.66, 0.26)
+}
+air_plein={
+"type": "vec3",
+"value": Vector3(1, 1.05, 1.1)
+}
+poussiere_jour={
+"type": "vec3",
+"value": Vector3(0.47, 0.35, 0.25)
+}
 tempete={
 "type": "float",
 "value": 0.0

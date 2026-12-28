@@ -2,7 +2,6 @@ class_name Semis
 extends RefCounted
 ## Emplacements du décor, tuile par tuile, à partir de la graine. Lecture seule : utilisable hors du fil principal.
 
-const R := Reglages.RAYON
 const ROCHER := 0
 const TOUFFE := 1
 const ARBRE := 2
@@ -24,7 +23,7 @@ static func cle(d: Vector3) -> Vector3i:
 
 
 ## Tuiles à moins de « portee » mètres de la direction d.
-static func autour(d: Vector3, portee: float) -> Dictionary:
+static func autour(relief: Relief, d: Vector3, portee: float) -> Dictionary:
 	var a := d.cross(Vector3.UP if absf(d.y) < 0.9 else Vector3.RIGHT).normalized()
 	var b := d.cross(a)
 	var t := {}
@@ -32,16 +31,17 @@ static func autour(d: Vector3, portee: float) -> Dictionary:
 	for i in range(-n, n + 1):
 		for j in range(-n, n + 1):
 			if i * i + j * j <= n * n:
-				t[cle(d + (a * i + b * j) * (22.0 / R))] = true
+				t[cle(d + (a * i + b * j) * (22.0 / relief.rayon))] = true
 	return t
 
 
 ## {"tampons": un PackedFloat32Array par sorte (12 + 4 valeurs par objet), "obstacles": PackedVector4Array}
 static func tuile(relief: Relief, k: Vector3i) -> Dictionary:
 	var hasard := RandomNumberGenerator.new()
-	hasard.seed = hash([Reglages.GRAINE, k])
+	hasard.seed = hash([relief.monde.graine, k])
 	var tampons: Array[PackedFloat32Array] = [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
 	var obstacles := PackedVector4Array()
+	var parts: Array = relief.monde.fiche("parts")
 	for i in Reglages.DECOR_PAR_TUILE:
 		var u := (k.y + hasard.randf()) / COTE * 2.0 - 1.0
 		var v := (k.z + hasard.randf()) / COTE * 2.0 - 1.0
@@ -54,18 +54,18 @@ static func tuile(relief: Relief, k: Vector3i) -> Dictionary:
 		# Pente approchée : on saute les parois.
 		var t := d.cross(Vector3.UP if absf(d.y) < 0.9 else Vector3.RIGHT).normalized()
 		var w := d.cross(t)
-		var pente := Vector2(relief.hauteur((d + t * (2.0 / R)).normalized()) - h, relief.hauteur((d + w * (2.0 / R)).normalized()) - h).length() * 0.5
+		var pente := Vector2(relief.hauteur((d + t * (2.0 / relief.rayon)).normalized()) - h, relief.hauteur((d + w * (2.0 / relief.rayon)).normalized()) - h).length() * 0.5
 		if pente > 0.75:
 			continue
 		var bosquet := smoothstep(0.42, 0.75, relief.teinte(d))
 		var sorte := -1
-		if h > 70.0:
-			sorte = ROCHER if tirage < 0.35 else -1
-		elif tirage < 0.17:
+		if h > relief.haut * 0.3:
+			sorte = ROCHER if tirage < parts[ROCHER] * 2.0 else -1
+		elif tirage < parts[ROCHER]:
 			sorte = ROCHER
-		elif tirage < 0.70:
+		elif tirage < parts[ROCHER] + parts[TOUFFE]:
 			sorte = TOUFFE
-		elif tirage < 0.70 + 0.25 * bosquet and h < 45.0 and pente < 0.4:
+		elif tirage < parts[ROCHER] + parts[TOUFFE] + parts[ARBRE] * bosquet and pente < 0.4:
 			sorte = ARBRE
 		if sorte < 0:
 			continue
@@ -81,7 +81,7 @@ static func tuile(relief: Relief, k: Vector3i) -> Dictionary:
 				s = 0.7 + 1.1 * grand * grand
 				enfonce = 0.25
 		var base := Basis(Quaternion(Vector3.UP, d)) * Basis(Vector3.UP, tour)
-		var o := d * (R + h - enfonce)
+		var o := d * (relief.rayon + h - enfonce)
 		var b := base.scaled_local(Vector3(s, s * (0.75 + 0.5 * nuance), s))
 		var c := 0.82 + 0.36 * nuance
 		tampons[sorte].append_array([b.x.x, b.y.x, b.z.x, o.x, b.x.y, b.y.y, b.z.y, o.y, b.x.z, b.y.z, b.z.z, o.z,

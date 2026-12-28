@@ -2,6 +2,10 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, blend_mix, shadows_disabled, fog_disabled;
 #include "atmosphere.gdshaderinc"
 
+uniform mat3 etoiles_base = mat3(1.0); // du repère de la planète vers celui des étoiles
+uniform float soleil_cos = 0.999;       // taille apparente du soleil
+uniform vec3 soleil_couleur = vec3(1.0);
+
 varying vec3 rayon;
 
 void vertex() {
@@ -30,14 +34,14 @@ float etoiles(vec3 d) {
 void fragment() {
 	vec3 d = normalize(rayon);
 	vec3 reste;
-	vec3 air = atmosphere(CAMERA_POSITION_WORLD - centre_planete, d, 1.0e6, 1.0, 9, reste);
+	vec3 air = atmosphere(air_ici(), CAMERA_POSITION_WORLD, d, 1.0e6, 1.0, 9, reste);
 	float s = dot(d, dir_soleil);
-	vec3 soleil = vec3(1.0, 0.95, 0.85) * (smoothstep(0.9990, 0.9994, s) * 3.0 + pow(max(s, 0.0), 350.0) * 0.45);
-	soleil += vec3(1.0, 0.7, 0.45) * pow(max(s, 0.0), 24.0) * 0.10;
+	float ecart = acos(clamp(s, -1.0, 1.0)) / acos(soleil_cos); // 1 au bord du disque
+	vec3 soleil = mix(soleil_couleur, vec3(1.0), 0.6) * smoothstep(1.03, 0.97, ecart) * 3.0;
+	soleil += soleil_couleur * (0.55 / (1.0 + ecart * ecart * 0.9) + 0.10 * pow(max(s, 0.0), 24.0));
 	float voile = clamp(1.0 - dot(air, vec3(1.6)), 0.0, 1.0);
-	vec3 fond = vec3(0.012, 0.012, 0.03) + vec3(0.9, 0.95, 1.0) * etoiles(d);
+	vec3 fond = vec3(0.012, 0.012, 0.03) + vec3(0.9, 0.95, 1.0) * etoiles(etoiles_base * d);
 	ALBEDO = air + soleil * reste + fond * reste * voile * voile;
-	float montee = dot(d, normalize(CAMERA_POSITION_WORLD - centre_planete));
-	ALBEDO = mix(ALBEDO, couleur_poussiere(), voile_tempete(min(90.0 / max(montee, 0.03), 3000.0)));
+	ALBEDO = mix(ALBEDO, couleur_poussiere(), voile_ciel(CAMERA_POSITION_WORLD, d));
 	ALPHA = 1.0;
 }

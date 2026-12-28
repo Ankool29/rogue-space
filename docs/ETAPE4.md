@@ -1,29 +1,24 @@
-# Étape 4 : récolte
+# Étape 4 : un système solaire
 
-Statut : Proposée (aucun code avant validation du joueur)
+Statut : En cours (validée par le joueur le 2026-12-28, à confirmer sur téléphone)
 
-**Objectif :** pouvoir repartir grâce à ce qu'on a trouvé.
+**Objectif :** quitter une planète, en rejoindre une autre et s'y poser, sans écran de chargement.
 
 ## Contenu
-- **Trois ressources**, reconnaissables de loin à leur forme et leur couleur :
-  - cristal bleu, surtout en montagne et côté nuit : carburant ;
-  - minerai orangé, dans les collines : réparer la coque ;
-  - fleur d'air, en plaine et rare : rend un quart d'oxygène, utilisable à pied.
-- **Scanner :** une impulsion montre les ressources à moins de 80 m pendant 10 secondes, puis il se recharge.
-- **Récolter :** garder l'icône appuyée environ 1,5 seconde à côté d'une ressource. Un gisement vidé ne revient pas.
-- **Sac :** 5 unités de chaque ressource au plus, affichées par de petites icônes. Pas de menu.
-- **Coque :** les atterrissages brutaux et ratés l'abîment. Abîmée, le vaisseau perd de la poussée puis fuit du carburant.
-- **À bord, posé :** deux icônes, faire le plein et réparer, avec leur coût.
-
-## Changement
-- La recharge au soleil disparaît. Il reste la réserve de secours : un décollage et environ 25 secondes de vol.
+- **Génération :** une graine crée un soleil et 3 à 5 planètes (taille, relief, couleurs, ciel, climat, nom).
+- **Quatre types, un danger chacun :** tempérée (tempêtes), glacée (froid permanent), désertique (brûlante le jour), toxique (oxygène qui part vite, pluie acide).
+- **Mouvement :** orbites autour du soleil et rotation. Une journée dure environ 10 minutes.
+- **Voyage :** dans l'espace, viser une planète puis icône « propulsion », 30 à 60 secondes.
+- **Repères :** nom et distance de chaque planète dans l'espace.
+- **Nouvel univers :** icône visible une fois posé, à toucher deux fois.
 
 ## Hors étape
-Autres planètes, améliorations du vaisseau, fabrication, créatures, mort définitive, sons.
+Autres étoiles et carte des routes (étape 6), récolte (étape 5), créatures, sons.
 
 ## Critères de réussite, sur le téléphone
-- [ ] On trouve un gisement sans chercher au hasard
-- [ ] Il faut parfois choisir entre un cristal de plus et rentrer à temps
-- [ ] Le plein et la réparation se comprennent sans explication
-- [ ] On n'est jamais bloqué, mais la réserve de secours fait peur
-- [ ] Les ips restent stables
+- [ ] Aller sur une autre planète et s'y poser sans coupure
+- [ ] Reconnaître le type d'une planète de loin
+- [ ] Chaque type se joue différemment
+- [ ] Voir le jour et la nuit défiler
+- [ ] Deux univers se ressemblent peu
+- [ ] Ips stables, y compris à l'arrivée sur une planète

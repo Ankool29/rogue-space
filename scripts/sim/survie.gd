@@ -12,23 +12,28 @@ var temperature := 18.0  # air ambiant, en degrés
 var _cause := ""
 
 
-static func air(jour: float, alt: float, tempete: float) -> float:
-	return lerpf(Reglages.AIR_NUIT, Reglages.AIR_JOUR, jour) - maxf(alt, 0.0) * Reglages.AIR_ALTITUDE - tempete * Reglages.AIR_TEMPETE
+static func air(m: Monde, jour: float, alt: float, tempete: float) -> float:
+	return lerpf(m.fiche("air_nuit"), m.fiche("air_jour"), jour) - maxf(alt, 0.0) * Reglages.AIR_ALTITUDE - tempete * Reglages.AIR_TEMPETE
 
 
 ## effort : 0 à l'arrêt, 1 en pleine course.
 func pas(dt: float, a_pied: bool, effort: float, vol: Vol, jour: float, alt: float, tempete: float) -> void:
-	temperature = air(jour, minf(alt, 400.0), tempete)
+	var m := vol.relief.monde
+	temperature = air(m, jour, minf(alt, 400.0), tempete)
 	if a_pied:
-		oxygene -= dt / Reglages.OXYGENE_DUREE * (1.0 + smoothstep(0.45, 1.0, effort))
+		oxygene -= dt / Reglages.OXYGENE_DUREE * (1.0 + smoothstep(0.45, 1.0, effort)) * float(m.fiche("souffle"))
 		if temperature < 0.0:
 			chaleur += temperature * dt / Reglages.FROID
+		elif temperature > Reglages.TROP_CHAUD:
+			chaleur -= (temperature - Reglages.TROP_CHAUD) * dt / Reglages.CHAUD
 		elif temperature > 5.0:
 			chaleur += dt / 60.0
 		if oxygene <= 0.0:
 			blesser(dt / 15.0, "Plus d'oxygène")
 		if chaleur <= 0.0:
-			blesser(dt / 20.0, "Mort de froid")
+			blesser(dt / 20.0, "Mort de froid" if temperature < 20.0 else "Coup de chaleur")
+		if m.fiche("acide") > 0.0 and tempete > 0.2:
+			blesser(tempete * dt / Reglages.ACIDE, "Brûlé par la pluie acide")
 	else:
 		oxygene += dt / 4.0
 		chaleur += dt / 5.0
@@ -52,7 +57,7 @@ func _carburant(dt: float, vol: Vol, jour: float, tempete: float) -> void:
 			plein = maxf(plein, dt / Reglages.PLEIN_SECOURS)  # jamais bloqué au sol
 		carburant = minf(carburant + plein, 1.0)
 	elif not vol.panne:
-		var debit := 1.1 if vol.train else 0.2 + vol.gaz
+		var debit := 1.1 if vol.train or vol.propulsion else 0.2 + vol.gaz
 		carburant = maxf(carburant - debit * dt / Reglages.CARBURANT_DUREE, 0.0)
 	vol.panne = carburant <= 0.0
 	vol.peut_decoller = carburant >= Reglages.COUT_DECOLLAGE

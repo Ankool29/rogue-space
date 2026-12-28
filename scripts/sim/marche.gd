@@ -2,7 +2,6 @@ class_name Marche
 extends RefCounted
 ## Simulation de l'astronaute à pied, en coordonnées de la planète. Aucun affichage ici.
 
-const R := Reglages.RAYON
 const RAYON_CORPS := 0.35
 
 signal chute(vitesse: float)
@@ -29,7 +28,7 @@ func _init(r: Relief, v: Vol) -> void:
 ## Place l'astronaute devant le vaisseau posé, un peu à gauche.
 func sortir() -> void:
 	var d := (vol.pos - vol.base.x * 2.6 - vol.base.z * 6.2).normalized()
-	pos = d * (R + relief.hauteur_sol(d))
+	pos = d * (relief.rayon + relief.hauteur_sol(d))
 	vit = Vector3.ZERO
 	avant = _plat(-vol.base.z, d)
 	corps = avant
@@ -84,7 +83,7 @@ func pas(dt: float, obstacles: PackedVector4Array) -> void:
 	pos += (vh + haut * vv) * dt
 	_ecarter(obstacles)
 	var d := pos.normalized()
-	var sol := R + relief.hauteur_sol(d)
+	var sol := relief.rayon + relief.hauteur_sol(d)
 	var dessus := pos.length() - sol
 	var tombait := not au_sol
 	if dessus <= 0.0 or (au_sol and dessus < 0.35):
@@ -106,7 +105,7 @@ func _normale(haut: Vector3, a: Vector3, b: Vector3) -> Vector3:
 	var t := PackedVector3Array()
 	for v: Vector3 in [a, b - a * 0.5, -b - a * 0.5]:
 		var d := (pos + v * 0.7).normalized()
-		t.append(d * (R + relief.hauteur_sol(d)))
+		t.append(d * (relief.rayon + relief.hauteur_sol(d)))
 	var n := (t[1] - t[0]).cross(t[2] - t[0]).normalized()
 	return n if n.dot(haut) > 0.0 else -n
 
