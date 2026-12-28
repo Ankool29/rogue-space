@@ -1,6 +1,6 @@
 # Étape 2 : à pied
 
-Statut : En cours (à confirmer sur téléphone)
+Statut : Terminée (2026-12-28, confirmée sur téléphone)
 
 **Objectif :** sortir du vaisseau posé, se promener autour, revenir et redécoller.
 
@@ -17,8 +17,8 @@ Statut : En cours (à confirmer sur téléphone)
 Oxygène, température, récolte, scanner, créatures, chute mortelle, sons. Le vaisseau ne heurte pas le décor : ce qui est sous lui s'efface.
 
 ## Critères de réussite, sur le téléphone
-- [ ] Sortir, faire un tour, retrouver le vaisseau, remonter, redécoller
-- [ ] Marche, course et saut agréables au pouce
-- [ ] La caméra ne passe pas sous le sol et ne gêne pas
-- [ ] Le décor n'apparaît pas brutalement et ne fait pas baisser les ips
-- [ ] Une pente raide fait glisser
+- [x] Sortir, faire un tour, retrouver le vaisseau, remonter, redécoller
+- [x] Marche, course et saut agréables au pouce
+- [x] La caméra ne passe pas sous le sol et ne gêne pas
+- [x] Le décor n'apparaît pas brutalement et ne fait pas baisser les ips
+- [x] Une pente raide fait glisser
