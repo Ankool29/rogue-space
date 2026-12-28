@@ -1,6 +1,9 @@
 // Atmosphère commune au ciel et au relief. Positions relatives au centre de la planète.
 global uniform vec3 centre_planete;
 global uniform vec3 dir_soleil;
+global uniform float tempete;    // déjà réduite selon l'altitude de la caméra
+global uniform vec3 vent_dir;
+global uniform float jour_local; // au niveau du joueur
 
 const float RAYON = 1500.0;
 const float RAYON_ATMO = 2200.0;
@@ -42,4 +45,13 @@ vec3 atmosphere(vec3 o, vec3 d, float loin, float force, int pas, out vec3 reste
 		reste *= passe;
 	}
 	return somme;
+}
+
+vec3 couleur_poussiere() {
+	return mix(vec3(0.030, 0.030, 0.045), vec3(0.47, 0.35, 0.25), jour_local);
+}
+
+// Part de la vue bouchée par la tempête sur une distance donnée.
+float voile_tempete(float distance_vue) {
+	return 1.0 - exp(-distance_vue * tempete * 0.034);
 }

@@ -1,0 +1,76 @@
+class_name Meteo
+extends RefCounted
+## Cycle des tempêtes : calme, annonce, tempête, retour au calme. Aucun affichage ici.
+
+signal annonce
+signal debut
+signal fin
+
+enum { CALME, ANNONCE, TEMPETE, REPLI }
+
+var phase := CALME
+var reste := 0.0  # secondes avant la phase suivante
+var force := 0.0  # 0 calme, 1 pleine tempête
+var _axe := Vector3.UP
+var _t := 0.0
+var _hasard := RandomNumberGenerator.new()
+
+
+func _init(graine := 0) -> void:
+	if graine:
+		_hasard.seed = graine
+	else:
+		_hasard.randomize()
+	reste = _hasard.randf_range(Reglages.CALME_MIN, Reglages.CALME_MAX) * 0.7
+
+
+func pas(dt: float) -> void:
+	_t += dt
+	reste -= dt
+	if reste <= 0.0:
+		_suivante()
+	var but := 0.0
+	match phase:
+		ANNONCE:
+			but = 0.16 * (1.0 - reste / Reglages.ANNONCE)
+		TEMPETE:
+			but = 1.0
+	force = move_toward(force, but, dt / (5.0 if phase == TEMPETE else 10.0))
+
+
+func _suivante() -> void:
+	match phase:
+		CALME:
+			phase = ANNONCE
+			reste = Reglages.ANNONCE
+			_axe = Vector3(_hasard.randfn(), _hasard.randfn(), _hasard.randfn()).normalized()
+			annonce.emit()
+		ANNONCE:
+			phase = TEMPETE
+			reste = _hasard.randf_range(Reglages.TEMPETE_MIN, Reglages.TEMPETE_MAX)
+			debut.emit()
+		TEMPETE:
+			phase = REPLI
+			reste = 12.0
+			fin.emit()
+		REPLI:
+			phase = CALME
+			reste = _hasard.randf_range(Reglages.CALME_MIN, Reglages.CALME_MAX)
+
+
+## Part de la tempête ressentie à cette altitude : rien au-dessus des nuages de poussière.
+func locale(alt: float) -> float:
+	return force * (1.0 - smoothstep(250.0, 550.0, alt))
+
+
+## Direction du vent, à l'horizontale, dans la direction « haut ».
+func direction(haut: Vector3) -> Vector3:
+	var v := _axe.cross(haut)
+	if v.length_squared() < 0.0001:
+		v = haut.cross(Vector3.RIGHT)
+	return v.normalized()
+
+
+## Rafales : entre 0,45 et 1.
+func rafale() -> float:
+	return 0.72 + 0.16 * sin(_t * 0.9) + 0.12 * sin(_t * 2.3 + 1.0)

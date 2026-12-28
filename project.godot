@@ -41,6 +41,18 @@ centre_planete={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
+tempete={
+"type": "float",
+"value": 0.0
+}
+vent_dir={
+"type": "vec3",
+"value": Vector3(1, 0, 0)
+}
+jour_local={
+"type": "float",
+"value": 1.0
+}
 dir_soleil={
 "type": "vec3",
 "value": Vector3(0, 1, 0)

@@ -55,3 +55,28 @@ const DECOR_NIVEAU := 6  # tuiles d'environ 37 m
 const DECOR_PORTEE := 210.0
 const DECOR_ALT := 260.0  # au-dessus, rien n'est visible
 const DECOR_PAR_TUILE := 26
+
+# --- Survie (réserves entre 0 et 1, durées en secondes) ---
+const OXYGENE_DUREE := 240.0  # en marchant ; deux fois moins en courant
+const AIR_JOUR := 18.0
+const AIR_NUIT := -45.0
+const AIR_ALTITUDE := 0.2  # degrés perdus par mètre
+const AIR_TEMPETE := 40.0
+const FROID := 4000.0  # à -40 degrés, la combinaison tient 100 s
+const CHUTE_SANS_MAL := 9.0  # vitesse d'impact, environ 6 m de haut
+const CHUTE_MORTELLE := 19.0
+const CARBURANT_DUREE := 540.0  # à poussée 0,8
+const COUT_DECOLLAGE := 0.06
+const PLEIN_SOLEIL := 150.0
+const SECOURS := 0.10
+const PLEIN_SECOURS := 300.0
+const CRITIQUE := 0.25
+
+# --- Tempête ---
+const CALME_MIN := 150.0
+const CALME_MAX := 280.0
+const ANNONCE := 40.0
+const TEMPETE_MIN := 55.0
+const TEMPETE_MAX := 90.0
+const VENT_VOL := 6.0  # accélération
+const VENT_PIED := 1.6  # vitesse de dérive

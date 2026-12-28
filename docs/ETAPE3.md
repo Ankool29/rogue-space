@@ -1,6 +1,6 @@
 # Étape 3 : survie
 
-Statut : Proposée (aucun code avant validation du joueur)
+Statut : En cours (validée par le joueur le 2026-12-28, à confirmer sur téléphone)
 
 **Objectif :** hésiter à s'éloigner du vaisseau.
 

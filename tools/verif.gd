@@ -14,7 +14,7 @@ func ok(cond: bool, nom: String) -> void:
 
 
 func _initialize() -> void:
-	for f in ["main", "reglages", "sim/relief", "sim/vol", "sim/marche", "sim/semis", "rendu/maille", "rendu/astronaute", "rendu/decor", "rendu/planete", "rendu/vaisseau", "interface/tableau"]:
+	for f in ["main", "reglages", "sim/relief", "sim/vol", "sim/marche", "sim/semis", "sim/meteo", "sim/survie", "rendu/maille", "rendu/astronaute", "rendu/decor", "rendu/planete", "rendu/vaisseau", "interface/tableau"]:
 		var s: GDScript = load("res://scripts/%s.gd" % f)
 		ok(s != null and s.can_instantiate(), "script " + f)
 	var relief := Relief.new(Reglages.GRAINE)
@@ -22,6 +22,7 @@ func _initialize() -> void:
 	_raccords(relief)
 	_robot(relief)
 	_pieton(relief)
+	_survie(relief)
 	print("RESULTAT echecs=%d" % echecs)
 	quit(1 if echecs else 0)
 
@@ -309,3 +310,82 @@ func _pieton(r: Relief) -> void:
 	print("décor : %d objets sur %d tuiles, choix %.1f ms, calcul %.1f ms" % [total, cles.size(), (t1 - t) / 1000.0, (Time.get_ticks_usec() - t1) / 1000.0])
 	ok(total > 500, "décor présent")
 	ok(Semis.tuile(r, Semis.cle(d0)).tampons == Semis.tuile(r, Semis.cle(d0)).tampons, "décor identique pour une même graine")
+
+
+func _survie(r: Relief) -> void:
+	var dt := 1.0 / 30.0
+	var v := Vol.new(r, r.zone_plate(Reglages.DEPART))
+	var duree := func(effort: float, jour: float, alt: float, tempete: float) -> Array:
+		var s := Survie.new()
+		var fin := [""]
+		s.evanoui.connect(func(c: String) -> void: fin[0] = c)
+		var t := 0.0
+		while fin[0] == "" and t < 900.0:
+			s.pas(dt, true, effort, v, jour, alt, tempete)
+			t += dt
+		return [t, fin[0]]
+	for cas: Array in [["plaine de jour, en marchant", 0.5, 1.0, 0.0, 0.0, 230, 270], ["en courant", 1.0, 1.0, 0.0, 0.0, 120, 150],
+			["montagne", 0.5, 1.0, 150.0, 0.0, 220, 270], ["nuit", 0.5, 0.0, 0.0, 0.0, 80, 130], ["tempête de jour", 0.5, 1.0, 0.0, 1.0, 150, 230],
+			["tempête de nuit", 0.5, 0.0, 0.0, 1.0, 45, 90]]:
+		var x: Array = duree.call(cas[1], cas[2], cas[3], cas[4])
+		ok(x[0] > cas[5] and x[0] < cas[6], "survie %s : %.0f s (%s)" % [cas[0], x[0], x[1]])
+	# Vol jusqu'à la panne, puis descente en planant et recharge au sol
+	var s := Survie.new()
+	v.decollage.connect(s.decoller)
+	v.gaz = 0.9
+	var t := 0.0
+	var pannes := 0.0
+	var res := [""]
+	v.contact.connect(func(q: String, _n: float) -> void: res[0] = q)
+	while t < 1500.0:
+		if t > 6.0 and pannes == 0.0:
+			if v.train:
+				v.basculer_train()
+			v.gaz = 0.8
+			v.manche.y = clampf((clampf((320.0 - v.alt) / 500.0, -0.4, 0.4) + v.base.z.dot(v.pos.normalized())) * 3.0, -1, 1)
+		if v.panne and pannes == 0.0:
+			pannes = t
+			res[0] = ""
+			v.manche = Vector2.ZERO
+		if pannes > 0.0 and v.alt_sol < 150.0 and not v.train:
+			v.basculer_train()
+			v.gaz = 1.0
+		v.pas(dt)
+		s.pas(dt, false, 0.0, v, 0.0, v.alt, 0.0)
+		if v.pose and pannes > 0.0:
+			break
+		t += dt
+	ok(pannes > 450.0 and pannes < 700.0, "panne sèche après %.0f s de vol" % pannes)
+	ok(v.pose and res[0] in ["pose", "brutal"], "atterrissage sans moteur : %s, %.0f s plus tard" % [res[0], t - pannes])
+	v.gaz = 1.0
+	t = 0.0
+	while v.pose and t < 200.0:
+		v.pas(dt)
+		s.pas(dt, false, 0.0, v, 0.0, v.alt, 0.0)
+		t += dt
+	ok(t > 5.0 and t < 40.0, "secours de nuit : redécolle après %.0f s" % t)
+	# Météo
+	var m := Meteo.new(7)
+	var vus := {}
+	var instants := [0.0, 0.0]
+	m.annonce.connect(func() -> void: vus["annonce"] = instants[0])
+	m.debut.connect(func() -> void: vus["debut"] = instants[0])
+	m.fin.connect(func() -> void: vus["fin"] = instants[0])
+	while instants[0] < 500.0 and not vus.has("fin"):
+		m.pas(dt)
+		instants[0] += dt
+		instants[1] = maxf(instants[1], m.force)
+	ok(vus.size() == 3 and absf(vus.debut - vus.annonce - 40.0) < 1.0 and instants[1] == 1.0, "tempête : %s" % vus)
+	ok(m.locale(900.0) == 0.0, "pas de tempête dans l'espace")
+	# Grosse chute
+	var p := Marche.new(r, Vol.new(r, r.zone_plate(Reglages.DEPART)))
+	p.sortir()
+	var chocs := []
+	p.chute.connect(func(x: float) -> void: chocs.append(x))
+	for h: float in [4.0, 15.0]:
+		p.pos += p.pos.normalized() * h
+		p.au_sol = false
+		p.vit = Vector3.ZERO
+		for i in 200:
+			p.pas(dt, PackedVector4Array())
+	ok(chocs.size() == 1, "chute de 4 m sans mal, de 15 m avec (%s m/s)" % [chocs])
