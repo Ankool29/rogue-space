@@ -17,7 +17,7 @@ void vertex() {
 	vec3 cote = normalize(cross(vent_dir, p / max(l, 0.01)));
 	vec3 monde = CAMERA_POSITION_WORLD + p + vent_dir * VERTEX.x * mix(0.8, 2.6, graine.x) + cote * VERTEX.y * 0.035;
 	POSITION = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(monde, 1.0));
-	opacite = tempete * smoothstep(1.2, 2.5, l) * (1.0 - smoothstep(6.5, 10.5, l)) * 0.55;
+	opacite = sqrt(tempete) * smoothstep(1.2, 2.5, l) * (1.0 - smoothstep(6.5, 10.5, l)) * 0.55;
 }
 
 void fragment() {

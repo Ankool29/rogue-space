@@ -53,5 +53,5 @@ vec3 couleur_poussiere() {
 
 // Part de la vue bouchée par la tempête sur une distance donnée.
 float voile_tempete(float distance_vue) {
-	return 1.0 - exp(-distance_vue * tempete * 0.034);
+	return 1.0 - exp(-distance_vue * tempete * 0.017);
 }

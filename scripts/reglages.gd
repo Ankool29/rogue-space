@@ -78,5 +78,7 @@ const CALME_MAX := 280.0
 const ANNONCE := 40.0
 const TEMPETE_MIN := 55.0
 const TEMPETE_MAX := 90.0
+## Nom, force (froid, vent, poussière) et part des tirages.
+const TEMPETES: Array = [["légère", 0.3, 0.45], ["moyenne", 0.6, 0.37], ["violente", 1.0, 0.18]]
 const VENT_VOL := 6.0  # accélération
 const VENT_PIED := 1.6  # vitesse de dérive

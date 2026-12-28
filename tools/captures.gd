@@ -180,20 +180,23 @@ func doigts() -> void:
 
 func tempete() -> void:
 	RenderingServer.render_loop_enabled = true
-	for cas: Array in [["b_annonce", Meteo.ANNONCE, 12.0, 0.11, Reglages.DEPART, true], ["c_tempete", Meteo.TEMPETE, 60.0, 1.0, Reglages.DEPART, true],
-			["d_tempete_nuit", Meteo.TEMPETE, 60.0, 1.0, -Reglages.SOLEIL + Vector3(0.2, 0.3, 0), true], ["e_tempete_vol", Meteo.TEMPETE, 60.0, 0.8, Reglages.DEPART, false], ["f_reveil", Meteo.CALME, 1.0e9, 0.0, Reglages.DEPART, true]]:
+	for cas: Array in [["b_annonce", Meteo.ANNONCE, 12.0, 0, Reglages.DEPART, true], ["c_legere", Meteo.TEMPETE, 60.0, 0, Reglages.DEPART, true],
+			["c_moyenne", Meteo.TEMPETE, 60.0, 1, Reglages.DEPART, true], ["c_violente", Meteo.TEMPETE, 60.0, 2, Reglages.DEPART, true],
+			["d_nuit", Meteo.TEMPETE, 60.0, 1, -Reglages.SOLEIL + Vector3(0.2, 0.3, 0), true], ["e_vol_legere", Meteo.TEMPETE, 60.0, 0, Reglages.DEPART, false],
+			["e_vol_moyenne", Meteo.TEMPETE, 60.0, 1, Reglages.DEPART, false], ["e_vol_violente", Meteo.TEMPETE, 60.0, 2, Reglages.DEPART, false], ["f_reveil", Meteo.CALME, 1.0e9, 0, Reglages.DEPART, true]]:
 		jeu.vol = Vol.new(jeu.relief, jeu.relief.zone_plate(cas[4]))
 		jeu.marche.vol = jeu.vol
 		jeu.tableau.vol = jeu.vol
 		jeu.a_pied = false
 		jeu.tableau.a_pied = false
 		jeu.survie.oxygene = 0.62
-		jeu.survie.chaleur = 0.2 if cas[0] == "c_tempete" else 0.7
-		jeu.survie.sante = 0.55 if cas[0] == "c_tempete" else 1.0
+		jeu.survie.chaleur = 0.2 if cas[0] == "c_violente" else 0.7
+		jeu.survie.sante = 0.55 if cas[0] == "c_violente" else 1.0
 		jeu.survie.carburant = 0.4
 		jeu.meteo.phase = cas[1]
 		jeu.meteo.reste = cas[2]
-		jeu.meteo.force = cas[3]
+		jeu.meteo.sorte = cas[3]
+		jeu.meteo.force = 0.0 if cas[1] == Meteo.CALME else jeu.meteo.intensite() * (0.11 if cas[1] == Meteo.ANNONCE else 1.0)
 		jeu._recentrer(true)
 		if cas[5]:
 			jeu._changer(true)

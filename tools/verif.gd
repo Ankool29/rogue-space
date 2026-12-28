@@ -375,7 +375,12 @@ func _survie(r: Relief) -> void:
 		m.pas(dt)
 		instants[0] += dt
 		instants[1] = maxf(instants[1], m.force)
-	ok(vus.size() == 3 and absf(vus.debut - vus.annonce - 40.0) < 1.0 and instants[1] == 1.0, "tempête : %s" % vus)
+	ok(vus.size() == 3 and absf(vus.debut - vus.annonce - 40.0) < 1.0 and is_equal_approx(instants[1], m.intensite()), "tempête : %s" % vus)
+	var tirages := [0, 0, 0]
+	for i in 3000:
+		m._tirer()
+		tirages[m.sorte] += 1
+	ok(tirages[0] > tirages[1] and tirages[1] > tirages[2] and tirages[2] > 400, "intensités tirées : %s" % [tirages])
 	ok(m.locale(900.0) == 0.0, "pas de tempête dans l'espace")
 	# Grosse chute
 	var p := Marche.new(r, Vol.new(r, r.zone_plate(Reglages.DEPART)))

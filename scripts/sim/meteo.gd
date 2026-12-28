@@ -10,7 +10,8 @@ enum { CALME, ANNONCE, TEMPETE, REPLI }
 
 var phase := CALME
 var reste := 0.0  # secondes avant la phase suivante
-var force := 0.0  # 0 calme, 1 pleine tempête
+var force := 0.0  # 0 calme, 1 tempête violente
+var sorte := 0  # rang dans Reglages.TEMPETES
 var _axe := Vector3.UP
 var _t := 0.0
 var _hasard := RandomNumberGenerator.new()
@@ -32,10 +33,31 @@ func pas(dt: float) -> void:
 	var but := 0.0
 	match phase:
 		ANNONCE:
-			but = 0.16 * (1.0 - reste / Reglages.ANNONCE)
+			but = 0.16 * intensite() * (1.0 - reste / Reglages.ANNONCE)
 		TEMPETE:
-			but = 1.0
+			but = intensite()
 	force = move_toward(force, but, dt / (5.0 if phase == TEMPETE else 10.0))
+
+
+func intensite() -> float:
+	return Reglages.TEMPETES[sorte][1]
+
+
+func nom() -> String:
+	return Reglages.TEMPETES[sorte][0]
+
+
+func _tirer() -> void:
+	var x := _hasard.randf()
+	sorte = 0
+	while sorte < Reglages.TEMPETES.size() - 1 and x > Reglages.TEMPETES[sorte][2]:
+		x -= Reglages.TEMPETES[sorte][2]
+		sorte += 1
+
+
+## Accalmies : la tempête respire, entre 60 % et 100 % de sa force.
+func _souffle() -> float:
+	return 0.8 + 0.13 * sin(_t * 0.23) + 0.07 * sin(_t * 0.61 + 2.0)
 
 
 func _suivante() -> void:
@@ -43,6 +65,7 @@ func _suivante() -> void:
 		CALME:
 			phase = ANNONCE
 			reste = Reglages.ANNONCE
+			_tirer()
 			_axe = Vector3(_hasard.randfn(), _hasard.randfn(), _hasard.randfn()).normalized()
 			annonce.emit()
 		ANNONCE:
@@ -60,7 +83,7 @@ func _suivante() -> void:
 
 ## Part de la tempête ressentie à cette altitude : rien au-dessus des nuages de poussière.
 func locale(alt: float) -> float:
-	return force * (1.0 - smoothstep(250.0, 550.0, alt))
+	return force * _souffle() * (1.0 - smoothstep(250.0, 550.0, alt))
 
 
 ## Direction du vent, à l'horizontale, dans la direction « haut ».

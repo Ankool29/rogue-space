@@ -9,6 +9,7 @@ Statut : En cours (validée par le joueur le 2026-12-28, à confirmer sur télé
 - **Température :** agréable le jour en plaine, froide la nuit et en altitude. La combinaison protège un temps, puis la santé baisse. On se réchauffe à bord.
 - **Carburant :** environ 10 minutes de vol, le décollage coûte cher. Réservoir vide : le vaisseau plane et descend, il ne tombe pas d'un coup.
 - **Tempête :** annoncée environ 40 secondes avant (ciel qui change, vent, alarme). Visibilité réduite, froid rapide, vent qui pousse à pied et en vol. Le vaisseau posé est un abri.
+- **Intensités (demande du joueur) :** légère (fréquente, surtout du vent), moyenne, violente (rare). Nom affiché dès l'annonce ; visibilité, froid et vent en dépendent, avec des accalmies.
 - **Chute :** une grosse chute blesse.
 - **Affichage :** petites icônes avec jauge, discrètes, qui ne grossissent et ne rougissent que lorsqu'elles deviennent critiques.
 

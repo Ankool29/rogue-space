@@ -180,9 +180,9 @@ func _draw() -> void:
 		else:
 			_train()
 	if meteo.phase == Meteo.ANNONCE:
-		_alerte("Tempête dans %d s" % ceili(meteo.reste))
+		_alerte("Tempête %s dans %d s" % [meteo.nom(), ceili(meteo.reste)])
 	elif meteo.phase == Meteo.TEMPETE and a_pied:
-		_alerte("Tempête : rentre au vaisseau")
+		_alerte("Tempête %s" % meteo.nom() if meteo.sorte == 0 else "Tempête %s : rentre" % meteo.nom())
 	if a_pied:
 		pass
 	elif vol.panne and not vol.pose:

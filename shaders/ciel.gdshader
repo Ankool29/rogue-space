@@ -38,6 +38,6 @@ void fragment() {
 	vec3 fond = vec3(0.012, 0.012, 0.03) + vec3(0.9, 0.95, 1.0) * etoiles(d);
 	ALBEDO = air + soleil * reste + fond * reste * voile * voile;
 	float montee = dot(d, normalize(CAMERA_POSITION_WORLD - centre_planete));
-	ALBEDO = mix(ALBEDO, couleur_poussiere(), voile_tempete(min(260.0 / max(montee, 0.05), 3000.0)));
+	ALBEDO = mix(ALBEDO, couleur_poussiere(), voile_tempete(min(90.0 / max(montee, 0.03), 3000.0)));
 	ALPHA = 1.0;
 }
