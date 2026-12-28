@@ -222,7 +222,7 @@ func _draw() -> void:
 			_train()
 	if _presente > 0.0:
 		var c := clampf(_presente, 0.0, 1.0)
-		_texte(Vector2(size.x * 0.5, size.y * 0.33), "%s, planète %s" % [_monde.nom, _monde.fiche("nom")], 21, Color(1, 1, 1, c))
+		_texte(Vector2(size.x * 0.5, size.y * 0.33), "%s, %s %s" % [_monde.nom, "lune" if _monde.parent >= 0 else "planète", _monde.fiche("nom")], 21, Color(1, 1, 1, c))
 		_texte(Vector2(size.x * 0.5, size.y * 0.33 + 24), _monde.fiche("danger"), 15, Color(ORANGE, c))
 	if vol.propulsion or _vise():
 		_propulsion()
@@ -263,7 +263,7 @@ func _texte(p: Vector2, t: String, taille: int, c: Color) -> void:
 func _tempete() -> String:
 	var n: String = vol.relief.monde.fiche("tempete")
 	var i := meteo.nom()
-	if n == "Blizzard":
+	if n in ["Blizzard", "Ouragan", "Orage de spores"]:
 		i = ["léger", "moyen", "violent"][meteo.sorte]
 	return n + " " + i
 
@@ -313,7 +313,7 @@ func _planetes() -> void:
 						o.position.y = q.end.y + 2.0
 			pris.append(o)
 			_texte(Vector2(p.x, o.position.y + 14), r.nom, 14, col)
-			_texte(Vector2(p.x, o.position.y + 29), "%s · %s" % [r.type, _distance(r.distance)], 11, Color(col, 0.75))
+			_texte(Vector2(p.x, o.position.y + 29), "%s%s · %s" % ["lune " if r.lune else "", r.type, _distance(r.distance)], 11, Color(col, 0.75))
 		else:
 			var m := zone.get_center()
 			var d := (p - m) * (1.0 if r.devant else -1.0)

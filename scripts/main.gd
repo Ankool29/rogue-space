@@ -3,7 +3,7 @@ extends Node3D
 ## La simulation (Vol) travaille en coordonnées de planète ; l'affichage est
 ## recentré sur le vaisseau (origine) pour rester précis loin du centre.
 
-static var graine_voulue := Reglages.GRAINE  # univers à créer au prochain chargement
+static var graine_voulue := -1  # univers à créer au prochain chargement ; -1 : au hasard
 
 var systeme: Systeme
 var reliefs: Array[Relief] = []
@@ -49,7 +49,12 @@ var _images := 0
 
 
 func _ready() -> void:
+	if graine_voulue < 0:
+		graine_voulue = randi() % 1000000
 	systeme = Systeme.new(graine_voulue)
+	for m in systeme.mondes:
+		for i in Semis.SORTES:
+			Flore.maille(i, m.flore[i])  # tout de suite, pour ne pas saccader en route
 	for m in systeme.mondes:
 		reliefs.append(Relief.new(m))
 		var p := Planete.new(reliefs[-1])
@@ -79,7 +84,7 @@ func _ready() -> void:
 	_decor()
 	camera.fov = 78.0
 	camera.near = 2.0
-	camera.far = 170000.0
+	camera.far = 260000.0
 	add_child(camera)
 	camera.make_current()
 	var couche := CanvasLayer.new()
@@ -140,7 +145,7 @@ func _decor() -> void:
 	mm.mesh = filet
 	mm.instance_count = 1400
 	_poussiere.multimesh = mm
-	_poussiere.custom_aabb = AABB(Vector3.ONE * -90000.0, Vector3.ONE * 180000.0)
+	_poussiere.custom_aabb = AABB(Vector3.ONE * -150000.0, Vector3.ONE * 300000.0)
 	_poussiere.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_poussiere.visible = false
 	add_child(_poussiere)
@@ -289,7 +294,7 @@ func _astres() -> void:
 			planetes[j].ramasser()
 			if vol.alt > Reglages.PROPULSION_ALT and not a_pied:
 				reperes.append({
-					"nom": systeme.mondes[j].nom, "type": systeme.mondes[j].fiche("nom"), "vise": j == cible,
+					"nom": systeme.mondes[j].nom, "type": systeme.mondes[j].fiche("nom"), "vise": j == cible, "lune": systeme.mondes[j].parent >= 0,
 					"devant": not camera.is_position_behind(v.origin), "ecran": camera.unproject_position(v.origin),
 					"distance": v.origin.distance_to(vol.pos - origine) - systeme.mondes[j].rayon,
 				})
@@ -318,6 +323,7 @@ func _climat(dt: float) -> void:
 func _survivre(dt: float) -> void:
 	var p := marche.pos if a_pied else vol.pos
 	var alt := p.length() - relief.rayon
+	survie.immersion = marche.immersion if a_pied else 0.0
 	survie.pas(dt, a_pied, marche.manche.length(), vol, _jour(p), alt, meteo.locale(alt))
 
 
@@ -386,7 +392,7 @@ func _afficher(dt: float) -> void:
 	_sol_vue = lerpf(_sol_vue, sol, 1.0 - exp(-3.0 * dt)) if dt > 0.0 else sol
 	_astres()
 	planete.suivre(p, _sol_vue, dt)
-	decor.suivre(joueur, p, jour, vol)
+	decor.suivre(joueur, p, jour, vol, false, 1.5 if a_pied else 17.0)
 	tableau.balise_utile = a_pied or (ici == systeme.depart and vol.alt < 2500.0)
 	# Repère : le vaisseau quand on est à pied, sinon le point de départ
 	var but := vol.pos if a_pied else _depart
@@ -409,7 +415,7 @@ func _camera_vol(dt: float) -> Transform3D:
 
 func _camera_pied(dt: float) -> Transform3D:
 	var haut := marche.pos.normalized()
-	astronaute.transform = Transform3D(Basis.looking_at(marche.corps, haut), marche.pos - origine)
+	astronaute.transform = Transform3D(Basis.looking_at(marche.corps, haut), marche.pos - haut * marche.immersion * 0.95 - origine)
 	astronaute.montrer(marche, _jour(marche.pos), dt)
 	var droite := marche.avant.cross(haut)
 	var regard := marche.avant.rotated(droite, marche.hausse)
@@ -470,6 +476,12 @@ func _au_contact(resultat: String, vn: float) -> void:
 			tableau.annoncer("Tu frottes le sol", Tableau.ORANGE, 1.2)
 			_secousse = 0.6
 			Input.vibrate_handheld(60)
+		"lave":
+			tableau.annoncer("La lave ! Le vaisseau s'arrache de justesse", Tableau.ROUGE, 3.0)
+			_secousse = 1.2
+			survie.blesser(0.3, "Lave")
+			Input.vibrate_handheld(300)
+			_vue = vol.base.get_rotation_quaternion()
 		"rate":
 			tableau.annoncer("Raté (%d m/s) : on te replace" % roundi(vn), Tableau.ROUGE, 3.5)
 			_secousse = 1.2

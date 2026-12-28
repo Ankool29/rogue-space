@@ -7,51 +7,81 @@ const UP := Vector3.UP
 
 var graine := 0
 var mondes: Array[Monde] = []
-var depart := 0  # planète de départ, toujours tempérée
+var depart := 0  # planète de départ, toujours habitable
 var couleur := Color.WHITE  # lumière du soleil
 var rayon_soleil := 1700.0
+var bord := 60000.0
+
+
+## Couleur de la lumière, rayon, nom.
+const ETOILES: Array = [
+	[Color(1.0, 0.64, 0.44), 1250.0, "naine rouge"], [Color(1.0, 0.82, 0.62), 1500.0, "étoile orange"],
+	[Color(1.0, 0.95, 0.86), 1800.0, "étoile jaune"], [Color(0.96, 0.98, 1.0), 1900.0, "étoile blanche"],
+	[Color(0.72, 0.84, 1.0), 2400.0, "étoile bleue"], [Color(1.0, 0.54, 0.36), 3300.0, "géante rouge"],
+]
 
 
 func _init(g: int) -> void:
 	graine = g
 	var h := RandomNumberGenerator.new()
 	h.seed = g
-	couleur = [Color(1.0, 0.95, 0.86), Color(1.0, 0.86, 0.70), Color(0.90, 0.95, 1.0), Color(1.0, 0.92, 0.80)][h.randi() % 4]
-	rayon_soleil = h.randf_range(1400.0, 2100.0)
-	# Du plus chaud au plus froid.
-	var types: Array = [Monde.DESERTIQUE, Monde.TEMPEREE, Monde.GLACEE]
-	var n := h.randi_range(3, 5)
-	if n == 3:
-		if h.randf() < 0.4:
-			types[0 if h.randf() < 0.5 else 2] = Monde.TOXIQUE
-	else:
-		types.insert(1 if h.randf() < 0.5 else 2, Monde.TOXIQUE)
-		if n == 5:
-			var x := h.randi() % 3
-			if x == 0:
-				types.push_front(Monde.DESERTIQUE)
-			elif x == 1:
-				types.push_back(Monde.GLACEE)
-			else:
-				types.insert(types.size() - 1, Monde.TEMPEREE)
-	var a := h.randf_range(14000.0, 17000.0)
+	var e: Array = ETOILES[h.randi() % ETOILES.size()]
+	couleur = e[0]
+	rayon_soleil = e[1] * h.randf_range(0.88, 1.12)
+	# Du plus chaud au plus froid, sans deux fois le même type.
+	var n := h.randi_range(3, 6)
+	var chauds := h.randi_range(1, 2) if n > 4 else 1
+	var froids := h.randi_range(1, 2) if n > 4 else 1
+	var types: Array = []
+	var debut: int = Monde.HABITABLES[h.randi() % Monde.HABITABLES.size()]
+	var pris := [debut]
+	types.append_array(_tirer(h, [Monde.DESERTIQUE, Monde.VOLCANIQUE, Monde.MORTE], chauds, pris))
+	var milieu := _tirer(h, [Monde.TEMPEREE, Monde.OCEANIQUE, Monde.LUXURIANTE, Monde.TOXIQUE, Monde.CRISTALLINE], n - chauds - froids - 1, pris)
+	milieu.insert(h.randi() % (milieu.size() + 1), debut)
+	types.append_array(milieu)
+	types.append_array(_tirer(h, [Monde.GLACEE, Monde.MORTE, Monde.CRISTALLINE, Monde.TOXIQUE], froids, pris))
+	var a := maxf(h.randf_range(14000.0, 18000.0), rayon_soleil * 6.5)
 	var angle := h.randf() * TAU
 	for t: int in types:
 		var m := Monde.new(t, h.randi())
+		var lune := h.randf() < 0.45 and m.anneau_bords == Vector2.ZERO
+		if lune:
+			a += 5500.0
 		m.orbite = a
 		m.phase = angle
 		m.annee = Reglages.ANNEE * pow(a / 20000.0, 1.5)
+		if t == debut:
+			depart = mondes.size()
 		mondes.append(m)
-		a += h.randf_range(8000.0, 12500.0)
+		if lune:
+			var l := Monde.new([Monde.MORTE, Monde.MORTE, Monde.GLACEE, Monde.CRISTALLINE, Monde.VOLCANIQUE][h.randi() % 5], h.randi(), true)
+			l.parent = mondes.size() - 1
+			l.orbite = m.rayon + h.randf_range(4600.0, 5400.0)
+			l.phase = h.randf() * TAU
+			l.annee = h.randf_range(650.0, 1000.0)
+			mondes.append(l)
+			a += 5500.0
+		a += h.randf_range(8000.0, 12000.0)
 		angle += h.randf_range(0.7, 2.2) * (1.0 if h.randf() < 0.7 else -1.0)
-	depart = types.find(Monde.TEMPEREE)
+	bord = a + 6000.0
+
+
+static func _tirer(h: RandomNumberGenerator, choix: Array, n: int, pris: Array) -> Array:
+	var libres := choix.filter(func(t: int) -> bool: return not pris.has(t))
+	var r: Array = []
+	for i in mini(n, libres.size()):
+		var t: int = libres.pop_at(h.randi() % libres.size())
+		pris.append(t)
+		r.append(t)
+	return r
 
 
 ## Centre de la planète i, soleil en (0, 0, 0).
 func position(i: int, t: float) -> Vector3:
 	var m := mondes[i]
 	var a := m.phase + fmod(t / m.annee, 1.0) * TAU
-	return Vector3(cos(a), 0.0, -sin(a)) * m.orbite
+	var p := Vector3(cos(a), 0.0, -sin(a)) * m.orbite
+	return p if m.parent < 0 else p + position(m.parent, t)
 
 
 ## Orientation de la planète i : du repère de la planète vers celui du système.
@@ -93,7 +123,7 @@ func devier(i: int, vol: Vol, dt: float) -> float:
 ## Planète la plus proche de la surface ; on ne change que loin du sol et avec une marge.
 func plus_proche(i: int, pos: Vector3, t: float) -> int:
 	var ici := pos.length() - mondes[i].rayon
-	if ici < 2500.0:
+	if ici < mondes[i].rayon * 0.6 + 600.0:
 		return i
 	var choix := i
 	var mieux := ici * 0.85
@@ -138,7 +168,6 @@ func bornes(i: int, vol: Vol, t: float) -> String:
 	if d < rayon_soleil * 1.9:
 		vol.vit += n * (maxf(-v, 0.0) + 120.0)
 		return "Trop près du soleil"
-	var bord := mondes[-1].orbite + 15000.0
 	if d > bord and v > 0.0:
 		vol.vit -= n * v * minf(1.0, (d - bord) / 1500.0)
 		return "Bord du système"

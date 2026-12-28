@@ -49,7 +49,13 @@ func _init(r: Relief) -> void:
 	var noms := ["creux", "plaine_a", "plaine_b", "colline_a", "colline_b", "roche_a", "roche_b", "neige"]
 	for i in noms.size():
 		_materiau.set_shader_parameter(noms[i], r.monde.sol[i])
-	_materiau.set_shader_parameter("echelle_h", maxf(r.haut - 45.0, 90.0) / 230.0)
+	_materiau.set_shader_parameter("niveaux", r.niveaux)
+	_materiau.set_shader_parameter("liquide", r.monde.liquide)
+	_materiau.set_shader_parameter("mer", r.mer)
+	_materiau.set_shader_parameter("mer_claire", r.monde.mer_claire)
+	_materiau.set_shader_parameter("mer_sombre", r.monde.mer_sombre)
+	if r.monde.anneau_bords != Vector2.ZERO:
+		_anneaux(r.monde)
 	# Halo d'air, visible quand la planète est au loin.
 	var boule := SphereMesh.new()
 	boule.radius = r.rayon + Reglages.ATMO_HAUT
@@ -75,10 +81,38 @@ func _habiller(m: ShaderMaterial) -> void:
 	_materiaux.append(m)
 
 
+func _anneaux(m: Monde) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tours := 4
+	for i in 97:
+		var a := i * TAU / 96.0
+		for k in tours:
+			var x := k / float(tours - 1)
+			st.set_uv(Vector2(x, 0.0))
+			st.add_vertex(Vector3(cos(a), 0.0, sin(a)) * lerpf(m.anneau_bords.x, m.anneau_bords.y, x))
+	for i in 96:
+		for k in tours - 1:
+			var q := i * tours + k
+			for v: int in [q, q + 1, q + tours, q + 1, q + tours + 1, q + tours]:
+				st.add_index(v)
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/anneau.gdshader")
+	mat.render_priority = -5  # après le ciel
+	mat.set_shader_parameter("couleur", m.anneau)
+	mat.set_shader_parameter("graine", float(m.graine % 997))
+	_habiller(mat)
+	var inst := MeshInstance3D.new()
+	inst.mesh = st.commit()
+	inst.material_override = mat
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(inst)
+
+
 ## Place la planète dans le monde affiché. soleil : direction vue de son centre.
 func situer(t: Transform3D, soleil: Vector3, loin: bool) -> void:
 	transform = t
-	_halo.visible = loin
+	_halo.visible = loin and relief.monde.type != Monde.MORTE
 	for m in _materiaux:
 		m.set_shader_parameter("own_centre", t.origin)
 		m.set_shader_parameter("own_soleil", soleil)
@@ -236,6 +270,7 @@ func _recevoir(m: Morceau, t: Dictionary) -> void:
 	tab[Mesh.ARRAY_VERTEX] = t.pts
 	tab[Mesh.ARRAY_TEX_UV] = t.uv
 	tab[Mesh.ARRAY_CUSTOM0] = t.ecart
+	tab[Mesh.ARRAY_TEX_UV2] = t.fond
 	tab[Mesh.ARRAY_INDEX] = _indices
 	var maille := ArrayMesh.new()
 	maille.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, tab, [], {},

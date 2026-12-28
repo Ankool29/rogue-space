@@ -25,7 +25,7 @@ const LACET := 0.9
 
 # --- Propulsion entre planètes ---
 const PROPULSION_ALT := 700.0  # au-dessus de l'air
-const PROPULSION_MAX := 1700.0
+const PROPULSION_MAX := 5200.0
 const ARRIVEE := 1300.0  # altitude à l'arrivée
 
 # --- Mode atterrissage ---
@@ -84,3 +84,9 @@ const TEMPETE_MAX := 90.0
 const TEMPETES: Array = [["légère", 0.3, 0.45], ["moyenne", 0.6, 0.37], ["violente", 1.0, 0.18]]
 const VENT_VOL := 6.0  # accélération
 const VENT_PIED := 1.6  # vitesse de dérive
+
+# --- Liquides, à pied ---
+const NAGE := 0.45  # part de la vitesse de marche
+const FROID_EAU := 40.0  # secondes pour vider la protection
+const BRULURE_ACIDE := 12.0  # secondes pour vider la santé
+const BRULURE_LAVE := 2.0

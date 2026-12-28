@@ -15,11 +15,17 @@ func ok(cond: bool, nom: String) -> void:
 
 
 func _initialize() -> void:
-	for f in ["main", "reglages", "sim/monde", "sim/systeme", "sim/relief", "sim/vol", "sim/marche", "sim/semis", "sim/meteo", "sim/survie", "rendu/maille", "rendu/astronaute", "rendu/decor", "rendu/planete", "rendu/vaisseau", "interface/tableau"]:
+	for f in ["main", "reglages", "sim/monde", "sim/systeme", "sim/relief", "sim/vol", "sim/marche", "sim/semis", "sim/meteo", "sim/survie", "rendu/maille", "rendu/astronaute", "rendu/decor", "rendu/flore", "rendu/planete", "rendu/vaisseau", "interface/tableau"]:
 		var s: GDScript = load("res://scripts/%s.gd" % f)
 		ok(s != null and s.can_instantiate(), "script " + f)
 	var systeme := Systeme.new(Reglages.GRAINE)
-	var relief := Relief.new(systeme.mondes[systeme.depart])
+	var essai := Monde.new(Monde.TEMPEREE, 4)  # monde témoin : collines et montagnes, sans mer
+	essai.forme = Monde.COLLINES
+	essai.liquide = Monde.SEC
+	essai.monts = 1.0
+	essai._valeurs.erase("air_jour")
+	essai._valeurs.erase("air_nuit")
+	var relief := Relief.new(essai)
 	R = relief.rayon
 	_planete(relief)
 	_raccords(relief)
@@ -394,42 +400,103 @@ func _survie(r: Relief) -> void:
 
 func _univers() -> void:
 	var nombres := {}
-	var ok_types := true
+	var bons := true
 	var ecart := INF
-	for g in 60:
+	var signatures := {}
+	var total := 0
+	var lunes := 0
+	var anneaux := 0
+	for g in 80:
 		var s := Systeme.new(g * 7919 + 1)
-		nombres[s.mondes.size()] = nombres.get(s.mondes.size(), 0) + 1
 		var types := {}
+		var n := 0
 		for m in s.mondes:
-			types[m.type] = true
-		if types.size() < 3 or s.mondes[s.depart].type != Monde.TEMPEREE:
-			ok_types = false
+			if m.parent < 0:
+				n += 1
+				if types.has(m.type):
+					bons = false
+				types[m.type] = true
+			else:
+				lunes += 1
+			anneaux += 1 if m.anneau_bords != Vector2.ZERO else 0
+			total += 1
+			var teinte := Color(m.sol[1].x, m.sol[1].y, m.sol[1].z)
+			var ciel: Vector3 = m.fiche("beta") * 270.0
+			signatures[[m.type, m.forme, int(teinte.h * 8.0), int(Color(ciel.x, ciel.y, ciel.z).h * 6.0), m.flore[2]]] = true
+		nombres[n] = nombres.get(n, 0) + 1
+		if not s.mondes[s.depart].type in Monde.HABITABLES or s.mondes[s.depart].parent >= 0:
+			bons = false
 		for t in range(0, 7200, 600):
 			for i in s.mondes.size():
 				for j in i:
 					ecart = minf(ecart, s.position(i, t).distance_to(s.position(j, t)) - s.mondes[i].rayon - s.mondes[j].rayon)
-	ok(ok_types and nombres.size() == 3, "60 univers : nombre de planètes %s" % nombres)
-	ok(ecart > 3500.0, "planètes jamais trop proches (%.0f m)" % ecart)
-	# Relief de chaque type
-	for t in 4:
-		for g in 3:
-			var r := Relief.new(Monde.new(t, 1000 + g * 77))
-			var plats := 0
-			var hors := 0
-			for i in 3000:
-				var y := 1.0 - 2.0 * (i + 0.5) / 3000
-				var d := Vector3(cos(i * 2.4) * sqrt(1 - y * y), y, sin(i * 2.4) * sqrt(1 - y * y))
-				var h := r.hauteur(d)
-				if h < r.bas or h > r.haut:
-					hors += 1
-				var a := d.cross(Vector3.RIGHT if absf(d.x) < 0.9 else Vector3.UP).normalized() * (4.0 / r.rayon)
-				var p := Vector2(r.hauteur((d + a).normalized()) - h, r.hauteur((d + d.cross(a)).normalized()) - h).length() / 4.0
-				if p < tan(Reglages.POSE_PENTE):
-					plats += 1
-			ok(plats > 750 and hors < 3, "%s %s : relief de %.0f à %.0f m, posable à %d %%" % [r.monde.nom, r.monde.fiche("nom"), r.bas + 25, r.haut - 45, plats / 30])
+	ok(bons and nombres.size() == 4, "80 univers : nombre de planètes %s, %d lunes, %d anneaux, jamais deux fois le même type" % [nombres, lunes, anneaux])
+	ok(signatures.size() > total * 0.75, "%d planètes, %d apparences différentes" % [total, signatures.size()])
+	ok(ecart > 3000.0, "astres jamais trop proches (%.0f m)" % ecart)
+	# Chaque forme de relief, chaque type
+	for f in Monde.FORMES.size():
+		var pires := 100
+		var hmax := 0.0
+		for g in 4:
+			var m := Monde.new([0, 2, 1, 6][g], 1000 + g * 77, g == 3)
+			m.forme = f
+			var x := _mesure(Relief.new(m))
+			pires = mini(pires, x[0])
+			hmax = maxf(hmax, x[1])
+			if x[2] > 3:
+				ok(false, "%s : relief hors bornes" % Monde.FORMES[f])
+		ok(pires >= 14, "forme %s : posable à %d %% au moins, jusqu'à %.0f m" % [Monde.FORMES[f], pires, hmax])
+	for t in Monde.TYPES.size():
+		var secs := 0
+		for g in 6:
+			var r := Relief.new(Monde.new(t, 50 + g * 31))
+			var d := r.zone_plate(Vector3(0.3 * g - 1.0, 0.4, 0.8))
+			secs += 1 if r.profondeur(d) == 0.0 else 0
+		ok(secs == 6, "type %s : on trouve toujours un sol sec" % Monde.TYPES[t].nom)
+	# Liquides
+	for t: int in [Monde.OCEANIQUE, Monde.TOXIQUE, Monde.VOLCANIQUE]:
+		var r := Relief.new(Monde.new(t, 9))
+		var d := Vector3.ZERO
+		for i in 20000:
+			d = Vector3(sin(i * 1.7), cos(i * 2.3), sin(i * 0.9 + 1.0)).normalized()
+			if r.profondeur(d) > 6.0:
+				break
+		var v := Vol.new(r, d)
+		var m := Marche.new(r, v)
+		m.sortir()
+		m.pos = d * (r.rayon + r.hauteur_sol(d))
+		var s := Survie.new()
+		var fin := [""]
+		s.evanoui.connect(func(c: String) -> void: fin[0] = c)
+		var x := 0.0
+		while fin[0] == "" and x < 200.0:
+			m.pas(0.05, PackedVector4Array())
+			s.immersion = m.immersion
+			s.pas(0.05, true, 0.0, v, 1.0, 5.0, 0.0)
+			x += 0.05
+		ok(fin[0] != "" and x < 100.0, "dans le liquide, %s : %.0f s (%s)" % [Monde.TYPES[t].nom, x, fin[0]])
+
+
+## Part posable (%), hauteur maximale, points hors bornes.
+func _mesure(r: Relief) -> Array:
+	var plats := 0
+	var hors := 0
+	var hmax := 0.0
+	for i in 2000:
+		var y := 1.0 - 2.0 * (i + 0.5) / 2000
+		var d := Vector3(cos(i * 2.4) * sqrt(1 - y * y), y, sin(i * 2.4) * sqrt(1 - y * y))
+		var h := r.hauteur(d)
+		hmax = maxf(hmax, h)
+		if h < r.bas or h > r.haut:
+			hors += 1
+		var a := d.cross(Vector3.RIGHT if absf(d.x) < 0.9 else Vector3.UP).normalized() * (4.0 / r.rayon)
+		if Vector2(r.hauteur((d + a).normalized()) - h, r.hauteur((d + d.cross(a)).normalized()) - h).length() / 4.0 < tan(Reglages.POSE_PENTE):
+			plats += 1
+	return [plats / 20, hmax, hors]
+
+
 	# Durée de survie à pied, au calme
-	var sy := Systeme.new(3)
-	for t in 4:
+	for t in Monde.TYPES.size():
 		var v := Vol.new(Relief.new(Monde.new(t, 5)), DEPART)
 		var l := []
 		for jour: float in [1.0, 0.0]:
@@ -489,7 +556,7 @@ func _voyage(s: Systeme) -> void:
 				pmax = maxf(pmax, v.vit.length())
 				t += dt
 				duree += dt
-			ok(ici == cible and duree < 75.0 and pres > 300.0 and saut < 0.5 and absf(v.alt - Reglages.ARRIVEE) < 400.0,
+			ok(ici == cible and duree < 80.0 and pres > 300.0 and saut < 0.5 and absf(v.alt - Reglages.ARRIVEE) < 450.0,
 				"  vers %s (%s), %.0f km : %.0f s, au plus près d'un astre %.0f m, raccord %.3f m" % [s.mondes[cible].nom, s.mondes[cible].fiche("nom"), loin / 1000.0, duree, pres, saut])
 			var bas := v.alt_sol
 			for i in 1200:

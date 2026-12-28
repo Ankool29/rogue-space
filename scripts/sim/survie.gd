@@ -9,6 +9,7 @@ var chaleur := 1.0  # protection de la combinaison
 var sante := 1.0
 var carburant := 1.0
 var temperature := 18.0  # air ambiant, en degrés
+var immersion := 0.0  # part du corps dans un liquide
 var _cause := ""
 
 
@@ -26,14 +27,22 @@ func pas(dt: float, a_pied: bool, effort: float, vol: Vol, jour: float, alt: flo
 			chaleur += temperature * dt / Reglages.FROID
 		elif temperature > Reglages.TROP_CHAUD:
 			chaleur -= (temperature - Reglages.TROP_CHAUD) * dt / Reglages.CHAUD
-		elif temperature > 5.0:
+		elif temperature > 5.0 and immersion < 0.15:
 			chaleur += dt / 60.0
+		if immersion > 0.15:
+			match m.liquide:
+				Monde.EAU:
+					chaleur -= immersion * dt / Reglages.FROID_EAU
+				Monde.ACIDE:
+					blesser(immersion * dt / Reglages.BRULURE_ACIDE, "Rongé par l'acide")
+				Monde.LAVE:
+					blesser(dt / Reglages.BRULURE_LAVE, "Tombé dans la lave")
 		if oxygene <= 0.0:
 			blesser(dt / 15.0, "Plus d'oxygène")
 		if chaleur <= 0.0:
-			blesser(dt / 20.0, "Mort de froid" if temperature < 20.0 else "Coup de chaleur")
+			blesser(dt / 20.0, "Mort de froid" if temperature < 20.0 or immersion > 0.15 else "Coup de chaleur")
 		if m.fiche("acide") > 0.0 and tempete > 0.2:
-			blesser(tempete * dt / Reglages.ACIDE, "Brûlé par la pluie acide")
+			blesser(tempete * float(m.fiche("acide")) * dt / Reglages.ACIDE, String(m.fiche("tempete")))
 	else:
 		oxygene += dt / 4.0
 		chaleur += dt / 5.0

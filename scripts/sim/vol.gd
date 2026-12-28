@@ -26,6 +26,7 @@ var propulsion := false
 var but := Vector3.ZERO  # centre de la planète visée
 var arrivee := 0.0  # distance d'arrêt à ce centre
 var obstacles := PackedVector4Array()  # centre et rayon à contourner
+var _allure_max := 1500.0  # selon la distance, pour des trajets de durée semblable
 var _redresse := 0.0  # secondes de remise à plat après l'arrivée
 var _taux := Vector2.ZERO
 
@@ -63,6 +64,7 @@ func propulser(oui: bool) -> void:
 	propulsion = oui and alt > Reglages.PROPULSION_ALT and not panne
 	if propulsion:
 		train = false
+		_allure_max = clampf(pos.distance_to(but) / 28.0, 700.0, Reglages.PROPULSION_MAX)
 	gaz = 0.6
 	_taux = Vector2.ZERO
 
@@ -91,7 +93,7 @@ func _propulser(dt: float) -> void:
 		axe = axe.normalized() if axe.length() > 0.0001 else base.y
 		base = base.rotated(axe, angle * minf(1.0, 2.0 * dt) if angle < 0.6 else 1.2 * dt)
 	avant = -base.z
-	var allure := clampf((loin - arrivee) / 7.0, 260.0, Reglages.PROPULSION_MAX) * pow(maxf(avant.dot(dir), 0.0), 2.0)
+	var allure := clampf((loin - arrivee) / 7.0, 260.0, _allure_max) * pow(maxf(avant.dot(dir), 0.0), 2.0)
 	vit = vit.lerp(avant * allure, 1.0 - exp(-1.3 * dt))
 	roulis = lerpf(roulis, 0.0, 1.0 - exp(-4.0 * dt))
 	if panne or manche.length() > 0.6:
@@ -243,6 +245,9 @@ func _toucher() -> void:
 		return
 	var n := _normale(sol)
 	var vn := -vit.dot(n)
+	if relief.monde.liquide == Monde.LAVE and relief.profondeur(haut) > 0.3:
+		_rater(vn, true)
+		return
 	if vn < 0.0:
 		pos += haut * -creux  # on s'éloigne déjà : simple correction
 		return
@@ -275,9 +280,9 @@ func ramener_au_sol() -> void:
 
 
 ## Pas encore de mort définitive, on repart en vol stationnaire au-dessus.
-func _rater(vn: float) -> void:
+func _rater(vn: float, lave := false) -> void:
 	# Sans carburant, on ne pourrait pas choisir un meilleur endroit : on le choisit ici.
-	var haut := relief.zone_plate(pos) if panne else pos.normalized()
+	var haut := relief.zone_plate(pos) if panne or lave else pos.normalized()
 	pos = haut * (relief.rayon + relief.hauteur_sol(haut) + 45.0)
 	base = _horizontale(haut, -base.z)
 	vit = Vector3.ZERO
@@ -285,4 +290,4 @@ func _rater(vn: float) -> void:
 	gaz = 0.5
 	_taux = Vector2.ZERO
 	_mesurer()
-	contact.emit("rate", vn)
+	contact.emit("lave" if lave else "rate", vn)

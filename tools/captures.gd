@@ -6,6 +6,7 @@ var soleil := Vector3.ONE
 
 
 func _ready() -> void:
+	load("res://scripts/main.gd").graine_voulue = Reglages.GRAINE
 	jeu = load("res://main.tscn").instantiate()
 	add_child(jeu)
 	jeu.set_process(false)
@@ -13,6 +14,10 @@ func _ready() -> void:
 	soleil = jeu.soleil
 	if OS.get_cmdline_user_args().has("univers"):
 		await univers()
+		get_tree().quit()
+		return
+	if OS.get_cmdline_user_args().has("galerie"):
+		await galerie()
 		get_tree().quit()
 		return
 	if OS.get_cmdline_user_args().has("voyage"):
@@ -329,3 +334,36 @@ func photo(nom: String) -> void:
 		await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("res://captures/%s.png" % nom)
 	RenderingServer.render_loop_enabled = false
+
+
+## Beaucoup de planètes de plusieurs univers, de l'espace et du sol, pour juger la variété.
+func galerie() -> void:
+	remove_child(jeu)
+	jeu.queue_free()
+	var n := 0
+	for g: int in [2812, 101, 202, 303, 404]:
+		load("res://scripts/main.gd").graine_voulue = g
+		jeu = load("res://main.tscn").instantiate()
+		var debut := Time.get_ticks_msec()
+		add_child(jeu)
+		print("univers ", g, " prêt en ", Time.get_ticks_msec() - debut, " ms, ", jeu.systeme.mondes.size(), " astres")
+		jeu.set_process(false)
+		jeu.tableau.visible = false
+		for j in jeu.planetes.size():
+			if j != jeu.ici:
+				jeu._passer(j)
+			jeu.meteo.reste = 1.0e9
+			var m: Monde = jeu.relief.monde
+			soleil = jeu.systeme.soleil(j, 0.0)
+			lieu = soleil.rotated(Vector3.UP, -0.8)
+			print("%02d %s %s %s, mer %d %%, %s" % [n, m.nom, m.fiche("nom"), Monde.FORMES[m.forme], m.part_mer * 100, "anneaux" if m.anneau_bords.x > 0 else ("lune" if m.parent >= 0 else "")])
+			await vue("g%02d_a" % n, func(v: Vol) -> void:
+				placer(v, lieu, m.rayon * 1.7, false, -0.62))
+			await vue("g%02d_b" % n, func(v: Vol) -> void:
+				placer(v, v.relief.zone_plate(lieu), 9.0, true, 0.02)
+				v.base = Vol._horizontale(v.pos.normalized(), soleil.cross(v.pos.normalized()) + soleil * 0.4))
+			n += 1
+		remove_child(jeu)
+		jeu.queue_free()
+		await get_tree().process_frame
+	get_tree().quit()
