@@ -1,20 +1,37 @@
 extends Node
 ## Captures : xvfb-run godot --path . res://tools/captures.tscn
 var jeu: Node
+var lieu := Vector3.ONE
+var soleil := Vector3.ONE
 
 
 func _ready() -> void:
+	load("res://scripts/main.gd").graine_voulue = Reglages.GRAINE
 	jeu = load("res://main.tscn").instantiate()
 	add_child(jeu)
 	jeu.set_process(false)
+	lieu = jeu.systeme.lieu_depart()
+	soleil = jeu.soleil
+	if OS.get_cmdline_user_args().has("univers"):
+		await univers()
+		get_tree().quit()
+		return
+	if OS.get_cmdline_user_args().has("galerie"):
+		await galerie()
+		get_tree().quit()
+		return
+	if OS.get_cmdline_user_args().has("voyage"):
+		await voyage()
+		get_tree().quit()
+		return
 	jeu.meteo.reste = 1.0e9  # temps calme, sauf quand on demande une tempête
 	DirAccess.make_dir_absolute("res://captures")
 	await vue("1_sol", func(v: Vol) -> void: pass)
-	await vue("2_bas", func(v: Vol) -> void: placer(v, v.relief.zone_plate(Reglages.DEPART), 45.0, false, 0.02))
-	await vue("3_haut", func(v: Vol) -> void: placer(v, Reglages.DEPART + Vector3(0.5, 0.1, 0), 420.0, false, -0.25))
-	await vue("4_espace", func(v: Vol) -> void: placer(v, Reglages.DEPART + Vector3(0.4, 0.5, 0), 2600.0, false, -0.85))
+	await vue("2_bas", func(v: Vol) -> void: placer(v, v.relief.zone_plate(lieu), 45.0, false, 0.02))
+	await vue("3_haut", func(v: Vol) -> void: placer(v, lieu + Vector3(0.5, 0.1, 0), 420.0, false, -0.25))
+	await vue("4_espace", func(v: Vol) -> void: placer(v, lieu + Vector3(0.4, 0.5, 0), 2600.0, false, -0.85))
 	await vue("5_couchant", func(v: Vol) -> void: placer(v, Vector3(-0.8, 0.45, 0.45), 90.0, false, 0.05))
-	await vue("6_nuit", func(v: Vol) -> void: placer(v, -Reglages.SOLEIL, 18.0, true, 0.0))
+	await vue("6_nuit", func(v: Vol) -> void: placer(v, -soleil, 18.0, true, 0.0))
 	await vol_continu()
 	await a_pied()
 	await doigts()
@@ -27,8 +44,8 @@ func placer(v: Vol, d: Vector3, h: float, train: bool, pente: float) -> void:
 	v.pose = false
 	v.train = train
 	v.gaz = 0.5 if train else 0.8
-	v.pos = d * (Reglages.RAYON + maxf(h, h + v.relief.hauteur_sol(d)))
-	v.base = Vol._horizontale(d, Reglages.SOLEIL - d * 0.3)
+	v.pos = d * (v.relief.rayon + maxf(h, h + v.relief.hauteur_sol(d)))
+	v.base = Vol._horizontale(d, soleil - d * 0.3)
 	v.base = v.base.rotated(v.base.x, asin(pente))
 	v.vit = Vector3.ZERO if train else -v.base.z * 90.0
 	v._mesurer()
@@ -91,7 +108,7 @@ func vol_continu() -> void:
 
 
 func a_pied() -> void:
-	for cas: Array in [["8_sortie", Reglages.DEPART, 0.0, 0], ["9_course", Reglages.DEPART, 2.2, 420], ["a_nuit", -Reglages.SOLEIL + Vector3(0.2, 0.3, 0), 1.0, 120]]:
+	for cas: Array in [["8_sortie", lieu, 0.0, 0], ["9_course", lieu, 2.2, 420], ["a_nuit", -soleil + Vector3(0.2, 0.3, 0), 1.0, 120]]:
 		jeu.vol = Vol.new(jeu.relief, jeu.relief.zone_plate(cas[1]))
 		jeu.marche.vol = jeu.vol
 		jeu.tableau.vol = jeu.vol
@@ -180,10 +197,10 @@ func doigts() -> void:
 
 func tempete() -> void:
 	RenderingServer.render_loop_enabled = true
-	for cas: Array in [["b_annonce", Meteo.ANNONCE, 12.0, 0, Reglages.DEPART, true], ["c_legere", Meteo.TEMPETE, 60.0, 0, Reglages.DEPART, true],
-			["c_moyenne", Meteo.TEMPETE, 60.0, 1, Reglages.DEPART, true], ["c_violente", Meteo.TEMPETE, 60.0, 2, Reglages.DEPART, true],
-			["d_nuit", Meteo.TEMPETE, 60.0, 1, -Reglages.SOLEIL + Vector3(0.2, 0.3, 0), true], ["e_vol_legere", Meteo.TEMPETE, 60.0, 0, Reglages.DEPART, false],
-			["e_vol_moyenne", Meteo.TEMPETE, 60.0, 1, Reglages.DEPART, false], ["e_vol_violente", Meteo.TEMPETE, 60.0, 2, Reglages.DEPART, false], ["f_reveil", Meteo.CALME, 1.0e9, 0, Reglages.DEPART, true]]:
+	for cas: Array in [["b_annonce", Meteo.ANNONCE, 12.0, 0, lieu, true], ["c_legere", Meteo.TEMPETE, 60.0, 0, lieu, true],
+			["c_moyenne", Meteo.TEMPETE, 60.0, 1, lieu, true], ["c_violente", Meteo.TEMPETE, 60.0, 2, lieu, true],
+			["d_nuit", Meteo.TEMPETE, 60.0, 1, -soleil + Vector3(0.2, 0.3, 0), true], ["e_vol_legere", Meteo.TEMPETE, 60.0, 0, lieu, false],
+			["e_vol_moyenne", Meteo.TEMPETE, 60.0, 1, lieu, false], ["e_vol_violente", Meteo.TEMPETE, 60.0, 2, lieu, false], ["f_reveil", Meteo.CALME, 1.0e9, 0, lieu, true]]:
 		jeu.vol = Vol.new(jeu.relief, jeu.relief.zone_plate(cas[4]))
 		jeu.marche.vol = jeu.vol
 		jeu.tableau.vol = jeu.vol
@@ -217,3 +234,136 @@ func tempete() -> void:
 			await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("res://captures/%s.png" % cas[0])
 		print("image ", cas[0], " pire %.1f ms" % pire, " à pied=", jeu.a_pied, " santé=%.2f" % jeu.survie.sante)
+
+
+## Chaque planète vue du sol et de l'espace, le ciel de nuit, l'approche.
+func univers() -> void:
+	jeu.meteo.reste = 1.0e9
+	DirAccess.make_dir_absolute("res://captures")
+	for m: Monde in jeu.systeme.mondes:
+		print(m.nom, " ", m.fiche("nom"), " rayon ", m.rayon, " orbite ", roundi(m.orbite))
+	await vue("u0_loin", func(v: Vol) -> void:
+		var but: Vector3 = jeu.systeme.vue(jeu.ici, (jeu.ici + 1) % jeu.planetes.size(), 0.0).origin
+		placer(v, but.normalized() + Vector3(0.1, 0.3, 0), 2500.0, false, 0.0)
+		v.base = Basis.looking_at(but - v.pos, v.pos.normalized()))
+	for j in jeu.planetes.size():
+		if j != jeu.ici:
+			jeu._passer(j)
+		jeu.meteo.reste = 1.0e9
+		soleil = jeu.systeme.soleil(j, 0.0)
+		lieu = soleil.rotated(Vector3.UP, -0.9)
+		await vue("u%d_a" % (j + 1), func(v: Vol) -> void: placer(v, lieu, 2300.0, false, -0.8))
+		await vue("u%d_b" % (j + 1), func(v: Vol) -> void: placer(v, v.relief.zone_plate(lieu + Vector3(0.1, 0.25, 0)), 30.0, false, 0.03))
+		await vue("u%d_c" % (j + 1), func(v: Vol) -> void: placer(v, soleil.rotated(Vector3.UP, 1.62), 60.0, false, 0.08))
+
+
+## Voyage avec l'icône, image par image, jusqu'à l'atterrissage.
+func voyage() -> void:
+	RenderingServer.render_loop_enabled = false
+	if jeu.ici != jeu.systeme.depart:
+		jeu._passer(jeu.systeme.depart)
+	var v: Vol = jeu.vol
+	var t: Tableau = jeu.tableau
+	jeu.meteo.reste = 1.0e9
+	jeu.survie.carburant = 1.0
+	var vers: int = (jeu.ici + 2) % jeu.planetes.size()
+	var but: Vector3 = jeu.systeme.vue(jeu.ici, vers, jeu.temps).origin
+	placer(v, but + Vector3(1500, 3000, 0), 1500.0, false, 0.0)
+	v.base = Basis.looking_at(but - v.pos, v.pos.normalized())
+	jeu._vue = v.base.get_rotation_quaternion()
+	jeu._recentrer(true)
+	await avancer(30)
+	await photo("v1_vise")
+	await toucher(0, t._bouton_propulsion(), true)
+	await toucher(0, t._bouton_propulsion(), false)
+	print("propulsion : ", "ok" if v.propulsion else "ÉCHEC", " vers ", jeu.systeme.mondes[vers].nom)
+	var couts: Array[float] = []
+	var n := 0
+	while v.propulsion and n < 6000:
+		var u := Time.get_ticks_usec()
+		var j: int = jeu.ici
+		jeu._process(1.0 / 60.0)
+		var c := (Time.get_ticks_usec() - u) / 1000.0
+		couts.append(c)
+		if j != jeu.ici:
+			print("changement de planète : image de %.1f ms" % c)
+		OS.delay_msec(3)
+		await get_tree().process_frame
+		n += 1
+		if n == 900:
+			await photo("v2_trajet")
+	print("arrivée en %.0f s sur %s, altitude %.0f m" % [n / 60.0, jeu.relief.monde.nom, v.alt])
+	await photo("v3_arrivee")
+	# Descente puis atterrissage
+	n = 0
+	while not v.pose and n < 6000:
+		var veut := clampf((60.0 - v.alt_sol) / 300.0, -0.6, 0.3)
+		if not v.train:
+			v.gaz = 0.6
+			v.manche.y = clampf((veut + v.base.z.dot(v.pos.normalized())) * 3.0, -1, 1)
+			if v.alt_sol < 110.0:
+				v.basculer_train()
+				v.manche = Vector2.ZERO
+		else:
+			v.gaz = 0.1 if v.alt_sol > 60.0 else (0.25 if v.alt_sol > 12.0 else 0.36)
+			# Avance tant que le sol dessous est trop en pente.
+			var pente := Vol._normale(v._sous_les_pieds()).angle_to(v.pos.normalized())
+			v.manche.y = 1.0 if pente > 0.18 and v.alt_sol > 4.0 else 0.0
+			if pente > 0.18 and v.alt_sol < 25.0:
+				v.gaz = 0.6
+		var u := Time.get_ticks_usec()
+		jeu._process(1.0 / 60.0)
+		couts.append((Time.get_ticks_usec() - u) / 1000.0)
+		if n % 600 == 0:
+			print("  descente ", n / 60, " s, sol à %.0f m, train %s" % [v.alt_sol, v.train])
+		if n % 2 == 0:
+			await get_tree().process_frame
+		n += 1
+	couts.sort()
+	print("posé : ", v.pose, " en %.0f s ; image médiane %.1f ms, 99 %% sous %.1f, pire %.1f" % [n / 60.0, couts[couts.size() / 2], couts[int(couts.size() * 0.99)], couts[-1]])
+	await avancer(60)
+	await photo("v4_pose")
+	await toucher(0, t._bouton_univers(), true)
+	await toucher(0, t._bouton_univers(), false)
+	print("nouvel univers, confirmation demandée : ", "ok" if t._confirme > 0.0 else "ÉCHEC")
+
+
+func photo(nom: String) -> void:
+	RenderingServer.render_loop_enabled = true
+	for i in 3:
+		await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("res://captures/%s.png" % nom)
+	RenderingServer.render_loop_enabled = false
+
+
+## Beaucoup de planètes de plusieurs univers, de l'espace et du sol, pour juger la variété.
+func galerie() -> void:
+	remove_child(jeu)
+	jeu.queue_free()
+	var n := 0
+	for g: int in [2812, 101, 202, 303, 404]:
+		load("res://scripts/main.gd").graine_voulue = g
+		jeu = load("res://main.tscn").instantiate()
+		var debut := Time.get_ticks_msec()
+		add_child(jeu)
+		print("univers ", g, " prêt en ", Time.get_ticks_msec() - debut, " ms, ", jeu.systeme.mondes.size(), " astres")
+		jeu.set_process(false)
+		jeu.tableau.visible = false
+		for j in jeu.planetes.size():
+			if j != jeu.ici:
+				jeu._passer(j)
+			jeu.meteo.reste = 1.0e9
+			var m: Monde = jeu.relief.monde
+			soleil = jeu.systeme.soleil(j, 0.0)
+			lieu = soleil.rotated(Vector3.UP, -0.8)
+			print("%02d %s %s %s, mer %d %%, %s" % [n, m.nom, m.fiche("nom"), Monde.FORMES[m.forme], m.part_mer * 100, "anneaux" if m.anneau_bords.x > 0 else ("lune" if m.parent >= 0 else "")])
+			await vue("g%02d_a" % n, func(v: Vol) -> void:
+				placer(v, lieu, m.rayon * 1.7, false, -0.62))
+			await vue("g%02d_b" % n, func(v: Vol) -> void:
+				placer(v, v.relief.zone_plate(lieu), 9.0, true, 0.02)
+				v.base = Vol._horizontale(v.pos.normalized(), soleil.cross(v.pos.normalized()) + soleil * 0.4))
+			n += 1
+		remove_child(jeu)
+		jeu.queue_free()
+		await get_tree().process_frame
+	get_tree().quit()

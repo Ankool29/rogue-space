@@ -3,9 +3,16 @@ extends Node3D
 ## La simulation (Vol) travaille en coordonnées de planète ; l'affichage est
 ## recentré sur le vaisseau (origine) pour rester précis loin du centre.
 
-const R := Reglages.RAYON
+static var graine_voulue := -1  # univers à créer au prochain chargement ; -1 : au hasard
 
-var relief := Relief.new(Reglages.GRAINE)
+var systeme: Systeme
+var reliefs: Array[Relief] = []
+var planetes: Array[Planete] = []
+var ici := 0  # planète dont on suit le repère
+var cible := -1  # planète visée ou rejointe par la propulsion
+var soleil := Vector3.UP  # direction, dans le repère de la planète
+var temps := 0.0
+var relief: Relief
 var vol: Vol
 var planete: Planete
 var vaisseau := Vaisseau.new()
@@ -22,6 +29,9 @@ var _souffle := Vector3.ZERO  # déplacement cumulé de la poussière
 var origine := Vector3.ZERO  # point de la planète placé en (0, 0, 0)
 var _soleil := DirectionalLight3D.new()
 var _ciel := MeshInstance3D.new()
+var _ciel_mat: ShaderMaterial
+var _alerte_espace := ""
+var _a_presenter := false
 var _balise := Node3D.new()
 var _depart := Vector3.ZERO
 var _vue := Quaternion.IDENTITY
@@ -39,15 +49,31 @@ var _images := 0
 
 
 func _ready() -> void:
-	vol = Vol.new(relief, relief.zone_plate(Reglages.DEPART))
+	if graine_voulue < 0:
+		graine_voulue = randi() % 1000000
+	systeme = Systeme.new(graine_voulue)
+	for m in systeme.mondes:
+		for i in Semis.SORTES:
+			Flore.maille(i, m.flore[i])  # tout de suite, pour ne pas saccader en route
+	for m in systeme.mondes:
+		reliefs.append(Relief.new(m))
+		var p := Planete.new(reliefs[-1])
+		p.preparer()
+		planetes.append(p)
+		add_child(p)
+	ici = systeme.depart
+	relief = reliefs[ici]
+	planete = planetes[ici]
+	soleil = systeme.soleil(ici, 0.0)
+	meteo.changer(relief.monde)
+	vol = Vol.new(relief, relief.zone_plate(systeme.lieu_depart()))
+	vol.arrive.connect(func() -> void: tableau.annoncer("Arrivée", Tableau.VERT, 1.5))
 	vol.contact.connect(_au_contact)
 	vol.decollage.connect(survie.decoller)
 	survie.evanoui.connect(_reveil)
 	meteo.annonce.connect(func() -> void: Input.vibrate_handheld(200))
 	_depart = vol.pos
 	origine = vol.pos
-	planete = Planete.new(relief)
-	add_child(planete)
 	add_child(vaisseau)
 	marche = Marche.new(relief, vol)
 	marche.chute.connect(_apres_chute)
@@ -57,8 +83,8 @@ func _ready() -> void:
 	planete.add_child(decor)
 	_decor()
 	camera.fov = 78.0
-	camera.near = 0.2
-	camera.far = 12000.0
+	camera.near = 2.0
+	camera.far = 260000.0
 	add_child(camera)
 	camera.make_current()
 	var couche := CanvasLayer.new()
@@ -70,19 +96,19 @@ func _ready() -> void:
 	tableau.meteo = meteo
 	tableau.sortir.connect(_changer.bind(true))
 	tableau.monter.connect(_changer.bind(false))
+	tableau.propulser.connect(_propulser)
+	tableau.nouvel_univers.connect(_nouvel_univers)
+	tableau.graine = systeme.graine
 	_vue = vol.base.get_rotation_quaternion()
-	planete.preparer(vol.pos, vol.pos.length() - R)
+	_ambiance()
 	decor.suivre(vol.pos, vol.pos, 1.0, vol, true)
 	_recentrer(true)
 	_afficher(0.0)
 
 
 func _decor() -> void:
-	var dir := Reglages.SOLEIL.normalized()
-	RenderingServer.global_shader_parameter_set("dir_soleil", dir)
-	_soleil.basis = Basis.looking_at(-dir)
 	_soleil.light_energy = 0.95
-	_soleil.light_color = Color(1.0, 0.95, 0.86)
+	_soleil.light_color = systeme.couleur
 	_soleil.shadow_enabled = true  # seul le vaisseau projette une ombre : très léger
 	_soleil.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	_soleil.directional_shadow_max_distance = 140.0
@@ -103,6 +129,8 @@ func _decor() -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/ciel.gdshader")
 	mat.render_priority = -10  # avant la poussière et les flammes
+	mat.set_shader_parameter("soleil_couleur", Vector3(systeme.couleur.r, systeme.couleur.g, systeme.couleur.b))
+	_ciel_mat = mat
 	boule.material = mat
 	_ciel.mesh = boule
 	_ciel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -117,7 +145,7 @@ func _decor() -> void:
 	mm.mesh = filet
 	mm.instance_count = 1400
 	_poussiere.multimesh = mm
-	_poussiere.custom_aabb = AABB(Vector3.ONE * -9000.0, Vector3.ONE * 18000.0)
+	_poussiere.custom_aabb = AABB(Vector3.ONE * -150000.0, Vector3.ONE * 300000.0)
 	_poussiere.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_poussiere.visible = false
 	add_child(_poussiere)
@@ -138,13 +166,14 @@ func _decor() -> void:
 		m.position.y = t[2]
 		_balise.add_child(m)
 	_balise.basis = Basis(Quaternion(Vector3.UP, d))
-	_balise.position = d * (R + relief.hauteur_sol(d))
+	_balise.position = d * (relief.rayon + relief.hauteur_sol(d))
 	planete.add_child(_balise)
 
 
 func _process(dt: float) -> void:
 	dt = minf(dt, 0.1)
 	_t += dt
+	temps += dt
 	_climat(dt)
 	var n := ceili(dt / 0.017)
 	if a_pied:
@@ -154,21 +183,131 @@ func _process(dt: float) -> void:
 	else:
 		for i in n:
 			vol.pas(dt / n)
+		_naviguer(dt)
 	_survivre(dt)
 	_recentrer(false)
 	_afficher(dt)
 	_regler_finesse(dt)
 
 
-static func _jour(p: Vector3) -> float:
-	return smoothstep(-0.16, 0.14, p.normalized().dot(Reglages.SOLEIL.normalized()))
+func _jour(p: Vector3) -> float:
+	return smoothstep(-0.16, 0.14, p.normalized().dot(soleil))
+
+
+## Rotation des planètes, changement de repère, propulsion.
+func _naviguer(dt: float) -> void:
+	if _a_presenter and vol.alt < 3500.0:
+		_a_presenter = false
+		tableau.presenter(relief.monde)
+	if not vol.pose:
+		var a := systeme.devier(ici, vol, dt)
+		_vue = Quaternion(Vector3.UP, a) * _vue
+		var j := systeme.plus_proche(ici, vol.pos, temps)
+		if j != ici:
+			_passer(j)
+		var e := systeme.bornes(ici, vol, temps)
+		if e != "" and e != _alerte_espace:
+			tableau.annoncer(e, Tableau.ORANGE)
+		_alerte_espace = e
+	if not vol.propulsion:
+		cible = _visee()
+	if cible >= 0:
+		systeme.guider(ici, cible, vol, temps)
+
+
+## Planète la plus proche de l'axe du vaisseau, ou -1.
+func _visee() -> int:
+	if vol.alt < Reglages.PROPULSION_ALT:
+		return -1
+	var choix := -1
+	var mieux := 0.30
+	for j in planetes.size():
+		if j != ici:
+			var a := (-vol.base.z).angle_to(systeme.vue(ici, j, temps).origin - vol.pos)
+			if a < mieux:
+				mieux = a
+				choix = j
+	return choix
+
+
+func _propulser() -> void:
+	if vol.propulsion:
+		vol.propulser(false)
+	elif cible >= 0:
+		systeme.guider(ici, cible, vol, temps)
+		vol.propulser(true)
+
+
+## Le vaisseau passe dans le voisinage d'une autre planète.
+func _passer(j: int) -> void:
+	var b := systeme.changer_repere(ici, j, vol, reliefs[j], temps)
+	planete.reduire()
+	planete.remove_child(decor)
+	_souffle = Vector3.ZERO
+	ici = j
+	relief = reliefs[j]
+	planete = planetes[j]
+	marche.relief = relief
+	planete.add_child(decor)
+	decor.changer(relief)
+	meteo.changer(relief.monde)
+	_vue = (b * Basis(_vue)).get_rotation_quaternion()
+	_fondu = 0.0
+	soleil = systeme.soleil(ici, temps)
+	_ambiance()
+	_recentrer(true)
+	_a_presenter = true
+
+
+## Couleurs de l'air de la planète où l'on est.
+func _ambiance() -> void:
+	RenderingServer.global_shader_parameter_set("air_rayon", relief.rayon)
+	for cle: String in ["beta", "couchant", "plein"]:
+		RenderingServer.global_shader_parameter_set("air_" + cle, relief.monde.fiche(cle))
+	RenderingServer.global_shader_parameter_set("poussiere_jour", relief.monde.fiche("poussiere"))
+
+
+func _nouvel_univers() -> void:
+	graine_voulue = randi() % 1000000
+	get_tree().reload_current_scene()
+
+
+## Soleil et planètes à leur place du moment.
+func _astres() -> void:
+	soleil = systeme.soleil(ici, temps)
+	RenderingServer.global_shader_parameter_set("dir_soleil", soleil)
+	_soleil.basis = Basis.looking_at(-soleil, Vector3.UP if absf(soleil.y) < 0.95 else Vector3.RIGHT)
+	var s := systeme.centre_soleil(ici, temps)
+	var d := maxf(s.distance_to(camera.position + origine), systeme.rayon_soleil * 1.05)
+	_ciel_mat.set_shader_parameter("soleil_cos", cos(asin(systeme.rayon_soleil / d)))
+	_ciel_mat.set_shader_parameter("etoiles_base", systeme.base(ici, temps))
+	var reperes: Array = []
+	for j in planetes.size():
+		var v := Transform3D.IDENTITY if j == ici else systeme.vue(ici, j, temps)
+		v.origin -= origine
+		# Cachée quand elle passe derrière le soleil.
+		var vers_s := s - origine - camera.position
+		var vers_p := v.origin - camera.position
+		planetes[j].visible = j == ici or vers_p.length() < vers_s.length() or vers_p.angle_to(vers_s) > asin(minf(systeme.rayon_soleil / d, 1.0))
+		planetes[j].situer(v, (s - origine - v.origin).normalized(), j != ici)
+		if j != ici:
+			planetes[j].ramasser()
+			if vol.alt > Reglages.PROPULSION_ALT and not a_pied:
+				reperes.append({
+					"nom": systeme.mondes[j].nom, "type": systeme.mondes[j].fiche("nom"), "vise": j == cible, "lune": systeme.mondes[j].parent >= 0,
+					"devant": not camera.is_position_behind(v.origin), "ecran": camera.unproject_position(v.origin),
+					"distance": v.origin.distance_to(vol.pos - origine) - systeme.mondes[j].rayon,
+				})
+	reperes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.distance < b.distance)
+	tableau.reperes = reperes
+	_balise.visible = ici == systeme.depart
 
 
 ## Tempête : vent sur le joueur, voile et poussière à l'écran.
 func _climat(dt: float) -> void:
 	meteo.pas(dt)
 	var p := marche.pos if a_pied else vol.pos
-	var f := meteo.locale(p.length() - R)
+	var f := meteo.locale(p.length() - relief.rayon)
 	var dir := meteo.direction(p.normalized())
 	vol.vent = dir * f * meteo.rafale() * Reglages.VENT_VOL
 	marche.vent = dir * f * meteo.rafale() * Reglages.VENT_PIED
@@ -176,14 +315,15 @@ func _climat(dt: float) -> void:
 	_poussiere.visible = f > 0.02
 	if _poussiere.visible:
 		(_poussiere.multimesh.mesh as QuadMesh).material.set_shader_parameter("vent", _souffle)
-	RenderingServer.global_shader_parameter_set("tempete", f)
+	RenderingServer.global_shader_parameter_set("tempete", maxf(f, float(relief.monde.fiche("brume")) * (1.0 - smoothstep(150.0, 450.0, p.length() - relief.rayon))))
 	RenderingServer.global_shader_parameter_set("vent_dir", dir)
 	RenderingServer.global_shader_parameter_set("jour_local", _jour(p))
 
 
 func _survivre(dt: float) -> void:
 	var p := marche.pos if a_pied else vol.pos
-	var alt := p.length() - R
+	var alt := p.length() - relief.rayon
+	survie.immersion = marche.immersion if a_pied else 0.0
 	survie.pas(dt, a_pied, marche.manche.length(), vol, _jour(p), alt, meteo.locale(alt))
 
 
@@ -194,6 +334,7 @@ func _reveil(cause: String) -> void:
 		tableau.a_pied = false
 		astronaute.visible = false
 		_soleil.directional_shadow_max_distance = 140.0
+		camera.near = 2.0
 		vol.gaz = 0.0
 	else:
 		vol.ramener_au_sol()
@@ -218,6 +359,7 @@ func _changer(sortie: bool) -> void:
 	tableau.a_pied = sortie
 	astronaute.visible = sortie
 	_soleil.directional_shadow_max_distance = 60.0 if sortie else 140.0
+	camera.near = 0.2 if sortie else 2.0
 	if sortie:
 		marche.sortir()
 	else:
@@ -229,13 +371,12 @@ func _recentrer(force: bool) -> void:
 	var p := marche.pos if a_pied else vol.pos
 	if force or p.distance_squared_to(origine) > 400.0 * 400.0:
 		origine = p
-		planete.position = -origine
 		RenderingServer.global_shader_parameter_set("centre_planete", -origine)
 
 
 func _afficher(dt: float) -> void:
 	var joueur := marche.pos if a_pied else vol.pos
-	var jour := smoothstep(-0.16, 0.14, joueur.normalized().dot(Reglages.SOLEIL.normalized()))
+	var jour := _jour(joueur)
 	var jour_haut := maxf(jour, smoothstep(300.0, 1200.0, vol.alt))
 	vaisseau.transform = Transform3D(vol.base, vol.pos - origine)
 	vaisseau.montrer(vol, jour_haut, dt)
@@ -249,8 +390,10 @@ func _afficher(dt: float) -> void:
 	_ciel.position = camera.position
 	var sol := relief.hauteur(p.normalized())
 	_sol_vue = lerpf(_sol_vue, sol, 1.0 - exp(-3.0 * dt)) if dt > 0.0 else sol
+	_astres()
 	planete.suivre(p, _sol_vue, dt)
-	decor.suivre(joueur, p, jour, vol)
+	decor.suivre(joueur, p, jour, vol, false, 1.5 if a_pied else 17.0)
+	tableau.balise_utile = a_pied or (ici == systeme.depart and vol.alt < 2500.0)
 	# Repère : le vaisseau quand on est à pied, sinon le point de départ
 	var but := vol.pos if a_pied else _depart
 	var q := but - origine
@@ -262,7 +405,7 @@ func _afficher(dt: float) -> void:
 ## Suit l'orientation du vaisseau avec un léger retard, jamais sous le sol.
 func _camera_vol(dt: float) -> Transform3D:
 	_vue = _vue.slerp(vol.base.get_rotation_quaternion(), 1.0 - exp(-5.5 * dt))
-	var cible := Vector3(0, 9.0, 20.0) if vol.train else Vector3(0, 5.5, 20.0 + vol.vit.length() * 0.012)
+	var cible := Vector3(0, 9.0, 20.0) if vol.train else Vector3(0, 5.5, 20.0 + minf(vol.vit.length() * 0.012, 14.0))
 	_recul = _recul.lerp(cible, 1.0 - exp(-2.0 * dt))
 	var b := Basis(_vue)
 	var p := _hors_du_sol(vol.pos + b * _recul, 2.0)
@@ -272,8 +415,8 @@ func _camera_vol(dt: float) -> Transform3D:
 
 func _camera_pied(dt: float) -> Transform3D:
 	var haut := marche.pos.normalized()
-	astronaute.transform = Transform3D(Basis.looking_at(marche.corps, haut), marche.pos - origine)
-	astronaute.montrer(marche, smoothstep(-0.16, 0.14, haut.dot(Reglages.SOLEIL.normalized())), dt)
+	astronaute.transform = Transform3D(Basis.looking_at(marche.corps, haut), marche.pos - haut * marche.immersion * 0.95 - origine)
+	astronaute.montrer(marche, _jour(marche.pos), dt)
 	var droite := marche.avant.cross(haut)
 	var regard := marche.avant.rotated(droite, marche.hausse)
 	var tete := marche.pos + haut * 1.75
@@ -296,7 +439,7 @@ func _dans_vaisseau(p: Vector3) -> bool:
 
 func _hors_du_sol(p: Vector3, marge: float) -> Vector3:
 	var d := p.normalized()
-	var mini := R + relief.hauteur_sol(d) + marge
+	var mini := relief.rayon + relief.hauteur_sol(d) + marge
 	return d * mini if p.length() < mini else p
 
 
@@ -333,6 +476,12 @@ func _au_contact(resultat: String, vn: float) -> void:
 			tableau.annoncer("Tu frottes le sol", Tableau.ORANGE, 1.2)
 			_secousse = 0.6
 			Input.vibrate_handheld(60)
+		"lave":
+			tableau.annoncer("La lave ! Le vaisseau s'arrache de justesse", Tableau.ROUGE, 3.0)
+			_secousse = 1.2
+			survie.blesser(0.3, "Lave")
+			Input.vibrate_handheld(300)
+			_vue = vol.base.get_rotation_quaternion()
 		"rate":
 			tableau.annoncer("Raté (%d m/s) : on te replace" % roundi(vn), Tableau.ROUGE, 3.5)
 			_secousse = 1.2

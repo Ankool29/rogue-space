@@ -2,13 +2,10 @@ class_name Reglages
 extends RefCounted
 ## Toutes les valeurs de jeu réglables. Unités : mètres, secondes, radians.
 
-# --- Planète ---
+# --- Univers ---
 const GRAINE := 2812
-const RAYON := 1500.0
-const RELIEF_MIN := -70.0
-const RELIEF_MAX := 260.0
-const SOLEIL := Vector3(0.62, 0.42, 0.66)  # direction fixe vers le soleil (normalisée à l'usage)
-const DEPART := Vector3(0.25, 0.35, 0.9)  # zone de départ, face de jour
+const JOURNEE := 600.0  # secondes
+const ANNEE := 2700.0  # à 20 km du soleil
 
 # --- Découpage du relief ---
 const CELLULES := 24  # par côté de morceau, doit être pair
@@ -25,7 +22,11 @@ const VIT_MAX_ESPACE := 280.0
 const VIT_PORTANCE := 35.0  # en dessous, le vaisseau s'enfonce
 const TANGAGE := 1.1
 const LACET := 0.9
-const LIMITE_ALT := 4500.0
+
+# --- Propulsion entre planètes ---
+const PROPULSION_ALT := 700.0  # au-dessus de l'air
+const PROPULSION_MAX := 5200.0
+const ARRIVEE := 1300.0  # altitude à l'arrivée
 
 # --- Mode atterrissage ---
 const VIT_TRANSLATION := 16.0
@@ -58,11 +59,12 @@ const DECOR_PAR_TUILE := 26
 
 # --- Survie (réserves entre 0 et 1, durées en secondes) ---
 const OXYGENE_DUREE := 240.0  # en marchant ; deux fois moins en courant
-const AIR_JOUR := 18.0
-const AIR_NUIT := -45.0
 const AIR_ALTITUDE := 0.2  # degrés perdus par mètre
 const AIR_TEMPETE := 40.0
 const FROID := 4000.0  # à -40 degrés, la combinaison tient 100 s
+const CHAUD := 2800.0  # à 64 degrés, elle tient environ 110 s
+const TROP_CHAUD := 38.0
+const ACIDE := 45.0  # secondes de pluie violente pour vider la santé
 const CHUTE_SANS_MAL := 9.0  # vitesse d'impact, environ 6 m de haut
 const CHUTE_MORTELLE := 19.0
 const CARBURANT_DUREE := 540.0  # à poussée 0,8
@@ -82,3 +84,9 @@ const TEMPETE_MAX := 90.0
 const TEMPETES: Array = [["légère", 0.3, 0.45], ["moyenne", 0.6, 0.37], ["violente", 1.0, 0.18]]
 const VENT_VOL := 6.0  # accélération
 const VENT_PIED := 1.6  # vitesse de dérive
+
+# --- Liquides, à pied ---
+const NAGE := 0.45  # part de la vitesse de marche
+const FROID_EAU := 40.0  # secondes pour vider la protection
+const BRULURE_ACIDE := 12.0  # secondes pour vider la santé
+const BRULURE_LAVE := 2.0

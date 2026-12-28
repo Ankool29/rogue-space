@@ -12,6 +12,7 @@ var phase := CALME
 var reste := 0.0  # secondes avant la phase suivante
 var force := 0.0  # 0 calme, 1 tempête violente
 var sorte := 0  # rang dans Reglages.TEMPETES
+var calme := 1.0  # durée des accalmies selon la planète
 var _axe := Vector3.UP
 var _t := 0.0
 var _hasard := RandomNumberGenerator.new()
@@ -23,6 +24,14 @@ func _init(graine := 0) -> void:
 	else:
 		_hasard.randomize()
 	reste = _hasard.randf_range(Reglages.CALME_MIN, Reglages.CALME_MAX) * 0.7
+
+
+## Nouvelle planète : le temps y repart du calme.
+func changer(m: Monde) -> void:
+	calme = m.fiche("calme")
+	phase = CALME
+	force = 0.0
+	reste = _hasard.randf_range(Reglages.CALME_MIN, Reglages.CALME_MAX) * calme
 
 
 func pas(dt: float) -> void:
@@ -78,7 +87,7 @@ func _suivante() -> void:
 			fin.emit()
 		REPLI:
 			phase = CALME
-			reste = _hasard.randf_range(Reglages.CALME_MIN, Reglages.CALME_MAX)
+			reste = _hasard.randf_range(Reglages.CALME_MIN, Reglages.CALME_MAX) * calme
 
 
 ## Part de la tempête ressentie à cette altitude : rien au-dessus des nuages de poussière.

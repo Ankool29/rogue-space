@@ -4,6 +4,8 @@ extends Control
 
 signal sortir
 signal monter
+signal propulser
+signal nouvel_univers
 
 const FOND := Color(0.03, 0.04, 0.09, 0.38)
 const TRAIT := Color(1, 1, 1, 0.75)
@@ -26,6 +28,12 @@ var a_pied := false:
 var balise_ecran := Vector2.ZERO  # position à l'écran du but
 var balise_devant := false
 var balise_distance := 0.0
+var balise_utile := true
+var reperes: Array = []  # autres planètes, vues de l'espace
+var graine := 0
+var _confirme := 0.0  # secondes pour confirmer un nouvel univers
+var _monde: Monde
+var _presente := 0.0
 var _doigt_manche := -1
 var _doigt_gaz := -1
 var _doigt_regard := -1
@@ -50,6 +58,27 @@ func annoncer(texte: String, couleur: Color, duree := 2.5) -> void:
 	_message = texte
 	_couleur = couleur
 	_fin = _t + duree
+
+
+## Nom et danger de la planète, en approchant.
+func presenter(m: Monde) -> void:
+	_monde = m
+	_presente = 7.0
+
+
+func _vise() -> bool:
+	for r: Dictionary in reperes:
+		if r.vise:
+			return true
+	return false
+
+
+func _bouton_propulsion() -> Vector2:
+	return _bouton_train() - Vector2(0, 88)
+
+
+func _bouton_univers() -> Vector2:
+	return Vector2(size.x - 48, 182)
 
 
 func evanouir(cause: String) -> void:
@@ -106,6 +135,13 @@ func _input(e: InputEvent) -> void:
 			return
 		if a_pied:
 			_toucher_a_pied(e.index, p)
+		elif (vol.propulsion or _vise()) and p.distance_to(_bouton_propulsion()) < 42.0:
+			propulser.emit()
+		elif vol.pose and p.distance_to(_bouton_univers()) < 36.0:
+			if _confirme > 0.0:
+				nouvel_univers.emit()
+			else:
+				_confirme = 3.0
 		elif p.distance_to(_bouton_train()) < 40.0:
 			if vol.pose:
 				sortir.emit()
@@ -153,6 +189,8 @@ func _regler_gaz(p: Vector2) -> void:
 func _process(dt: float) -> void:
 	_t += dt
 	_noir = maxf(_noir - dt, 0.0)
+	_confirme = maxf(_confirme - dt, 0.0)
+	_presente = maxf(_presente - dt, 0.0)
 	if survie:
 		_douleur = move_toward(_douleur, 1.0 if survie.sante < _sante - 0.0001 else 0.0, dt * 2.0)
 		_sante = survie.sante
@@ -165,7 +203,9 @@ func _draw() -> void:
 	if _douleur > 0.0 or survie.sante < Reglages.CRITIQUE:
 		_bords(maxf(_douleur, 0.5))
 	_manche()
-	_balise()
+	_planetes()
+	if balise_utile:
+		_balise()
 	_jauges()
 	_texte(Vector2(size.x - 34, 138), "%d ips" % Engine.get_frames_per_second(), 11, DOUX)
 	if a_pied:
@@ -177,20 +217,29 @@ func _draw() -> void:
 		_gaz()
 		if vol.pose:
 			_passage("sortir", 1.0)
+			_univers()
 		else:
 			_train()
-	if meteo.phase == Meteo.ANNONCE:
-		_alerte("Tempête %s dans %d s" % [meteo.nom(), ceili(meteo.reste)])
+	if _presente > 0.0:
+		var c := clampf(_presente, 0.0, 1.0)
+		_texte(Vector2(size.x * 0.5, size.y * 0.33), "%s, %s %s" % [_monde.nom, "lune" if _monde.parent >= 0 else "planète", _monde.fiche("nom")], 21, Color(1, 1, 1, c))
+		_texte(Vector2(size.x * 0.5, size.y * 0.33 + 24), _monde.fiche("danger"), 15, Color(ORANGE, c))
+	if vol.propulsion or _vise():
+		_propulsion()
+	if meteo.locale(vol.alt if not a_pied else 0.0) <= 0.0 and meteo.phase != Meteo.ANNONCE:
+		pass
+	elif vol.alt > 900.0 and not a_pied:
+		pass
+	elif meteo.phase == Meteo.ANNONCE:
+		_alerte("%s dans %d s" % [_tempete(), ceili(meteo.reste)])
 	elif meteo.phase == Meteo.TEMPETE and a_pied:
-		_alerte("Tempête %s" % meteo.nom() if meteo.sorte == 0 else "Tempête %s : rentre" % meteo.nom())
+		_alerte(_tempete() if meteo.sorte == 0 else _tempete() + " : rentre")
 	if a_pied:
 		pass
 	elif vol.panne and not vol.pose:
 		_texte(Vector2(size.x * 0.5, 178), "Panne sèche : pose-toi", 18, ROUGE)
 	elif vol.aide:
 		_texte(Vector2(size.x * 0.5, 178), "Sol trop proche", 18, ROUGE)
-	elif vol.alt > Reglages.LIMITE_ALT:
-		_texte(Vector2(size.x * 0.5, 178), "Limite de la zone", 18, ORANGE)
 	if _t < _fin:
 		var c := _couleur
 		c.a = clampf((_fin - _t) * 2.0, 0.0, 1.0)
@@ -209,6 +258,75 @@ func _texte(p: Vector2, t: String, taille: int, c: Color) -> void:
 	var o := p - Vector2(l * 0.5, 0)
 	draw_string_outline(_police, o, t, HORIZONTAL_ALIGNMENT_LEFT, -1, taille, 5, Color(0, 0, 0, 0.45 * c.a))
 	draw_string(_police, o, t, HORIZONTAL_ALIGNMENT_LEFT, -1, taille, c)
+
+
+func _tempete() -> String:
+	var n: String = vol.relief.monde.fiche("tempete")
+	var i := meteo.nom()
+	if n in ["Blizzard", "Ouragan", "Orage de spores"]:
+		i = ["léger", "moyen", "violent"][meteo.sorte]
+	return n + " " + i
+
+
+## Icône : une planète et des traits de vitesse.
+func _propulsion() -> void:
+	var c := _bouton_propulsion()
+	var col := ORANGE if vol.propulsion else VERT
+	_rond(c, 27, col, "arrêter" if vol.propulsion else "propulsion")
+	if vol.propulsion:
+		draw_rect(Rect2(c - Vector2(8, 8), Vector2(16, 16)), col)
+		return
+	draw_arc(c + Vector2(7, -5), 7, 0, TAU, 24, col, 2.0, true)
+	for i in 3:
+		draw_line(c + Vector2(-14 + i * 4, 4 + i * 4), c + Vector2(-3 + i * 3, -2 + i * 3), col, 1.8, true)
+
+
+## Icône : un soleil et ses orbites. Deux touches pour éviter l'accident.
+func _univers() -> void:
+	var c := _bouton_univers()
+	var col := ORANGE if _confirme > 0.0 else TRAIT
+	draw_circle(c, 18, FOND)
+	draw_arc(c, 18, 0, TAU, 36, Color(col, 0.6), 1.4, true)
+	draw_circle(c, 3.0, col)
+	draw_arc(c, 7.0, 0, TAU, 24, Color(col, 0.7), 1.2, true)
+	draw_arc(c, 12.0, 0, TAU, 28, Color(col, 0.5), 1.2, true)
+	draw_circle(c + Vector2(5, -5), 2.2, col)
+	draw_circle(c + Vector2(-11, 4), 2.6, col)
+	_texte(c + Vector2(0, 33), "retouche ici" if _confirme > 0.0 else "nouvel univers", 11, col if _confirme > 0.0 else Color(1, 1, 1, 0.65))
+	_texte(c + Vector2(0, 47), "n° %d" % graine, 10, DOUX)
+
+
+## Nom et distance des planètes ; une flèche au bord quand elles sont hors champ.
+func _planetes() -> void:
+	var zone := Rect2(34, 150, size.x - 68, maxf(size.y - 600, 200.0))
+	var pris: Array[Rect2] = []  # places déjà occupées par un nom
+	for r: Dictionary in reperes:
+		var col := VERT if r.vise else Color(1, 1, 1, 0.7)
+		var p: Vector2 = r.ecran
+		if r.devant and zone.has_point(p):
+			if r.vise:
+				draw_arc(p, 24, 0, TAU, 40, col, 1.6, true)
+			var o := Rect2(p.x - 62, p.y + 28, 124, 34)
+			for essai in 4:
+				for q in pris:
+					if q.intersects(o):
+						o.position.y = q.end.y + 2.0
+			pris.append(o)
+			_texte(Vector2(p.x, o.position.y + 14), r.nom, 14, col)
+			_texte(Vector2(p.x, o.position.y + 29), "%s%s · %s" % ["lune " if r.lune else "", r.type, _distance(r.distance)], 11, Color(col, 0.75))
+		else:
+			var m := zone.get_center()
+			var d := (p - m) * (1.0 if r.devant else -1.0)
+			if d.length() < 1.0:
+				d = Vector2.DOWN
+			p = m + d * minf(zone.size.x * 0.5 / maxf(absf(d.x), 0.001), zone.size.y * 0.5 / maxf(absf(d.y), 0.001))
+			d = d.normalized()
+			var n := d.orthogonal() * 5.0
+			draw_colored_polygon([p + d * 8.0, p + n - d * 2.0, p - n - d * 2.0], Color(col, 0.6))
+			var o := Rect2(clampf(p.x, 50, size.x - 50) - 36, p.y + 8, 72, 16)
+			if not pris.any(func(q: Rect2) -> bool: return q.intersects(o)):
+				pris.append(o)
+				_texte(Vector2(o.get_center().x, p.y + 20), r.nom, 11, Color(col, 0.6))
 
 
 ## Bandeau sombre avec triangle, lisible même dans la poussière.
@@ -250,7 +368,7 @@ func _boite() -> StyleBoxFlat:
 
 
 static func _distance(m: float) -> String:
-	return "%d m" % roundi(m) if m < 1000.0 else "%.1f km" % (m / 1000.0)
+	return "%d m" % roundi(m) if m < 1000.0 else ("%.1f km" if m < 10000.0 else "%.0f km") % (m / 1000.0)
 
 
 func _manche() -> void:
@@ -378,7 +496,7 @@ func _jauges() -> void:
 	if a_pied or survie.oxygene < 0.99:
 		y = _jauge(y, survie.oxygene, "oxygène", _icone_oxygene)
 	if a_pied or survie.chaleur < 0.99:
-		y = _jauge(y, survie.chaleur, "froid", _icone_chaleur, "%d°" % roundi(survie.temperature) if a_pied else "")
+		y = _jauge(y, survie.chaleur, "froid" if survie.temperature < 20.0 else "chaleur", _icone_chaleur, "%d°" % roundi(survie.temperature) if a_pied else "")
 	if not a_pied:
 		y = _jauge(y, survie.carburant, "carburant", _icone_carburant)
 	if survie.sante < 0.99:

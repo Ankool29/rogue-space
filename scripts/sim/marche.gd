@@ -2,7 +2,6 @@ class_name Marche
 extends RefCounted
 ## Simulation de l'astronaute à pied, en coordonnées de la planète. Aucun affichage ici.
 
-const R := Reglages.RAYON
 const RAYON_CORPS := 0.35
 
 signal chute(vitesse: float)
@@ -18,6 +17,7 @@ var manche := Vector2.ZERO
 var saut := false
 var vent := Vector3.ZERO  # dérive due à la tempête
 var au_sol := true
+var immersion := 0.0  # 0 au sec, 1 jusqu'à la poitrine
 var glisse := false
 
 
@@ -29,7 +29,7 @@ func _init(r: Relief, v: Vol) -> void:
 ## Place l'astronaute devant le vaisseau posé, un peu à gauche.
 func sortir() -> void:
 	var d := (vol.pos - vol.base.x * 2.6 - vol.base.z * 6.2).normalized()
-	pos = d * (R + relief.hauteur_sol(d))
+	pos = d * (relief.rayon + relief.hauteur_sol(d))
 	vit = Vector3.ZERO
 	avant = _plat(-vol.base.z, d)
 	corps = avant
@@ -63,6 +63,8 @@ func pas(dt: float, obstacles: PackedVector4Array) -> void:
 	var allure := Reglages.VIT_MARCHE * minf(force / 0.7, 1.0)
 	if force > 0.7:
 		allure = lerpf(Reglages.VIT_MARCHE, Reglages.VIT_COURSE, (force - 0.7) / 0.3)
+	immersion = clampf(relief.profondeur(haut) / 1.2, 0.0, 1.0) if au_sol else 0.0
+	allure *= lerpf(1.0, Reglages.NAGE, immersion)
 	var voulu := (avant * manche.y + droite * manche.x).normalized() * allure + vent
 	var vv := vit.dot(haut)
 	var vh := vit - haut * vv
@@ -75,16 +77,16 @@ func pas(dt: float, obstacles: PackedVector4Array) -> void:
 		vh = vh.lerp(voulu, 1.0 - exp((-11.0 if au_sol else -1.5) * dt))
 	if au_sol:
 		vv = 0.0
-		if saut and not glisse:
+		if saut and not glisse and immersion < 0.6:
 			vv = Reglages.VIT_SAUT
 			au_sol = false
 	else:
-		vv -= Reglages.GRAVITE_PIED * dt
+		vv -= Reglages.GRAVITE_PIED * relief.monde.gravite / Reglages.GRAVITE * dt
 	saut = false
 	pos += (vh + haut * vv) * dt
 	_ecarter(obstacles)
 	var d := pos.normalized()
-	var sol := R + relief.hauteur_sol(d)
+	var sol := relief.rayon + relief.hauteur_sol(d)
 	var dessus := pos.length() - sol
 	var tombait := not au_sol
 	if dessus <= 0.0 or (au_sol and dessus < 0.35):
@@ -106,7 +108,7 @@ func _normale(haut: Vector3, a: Vector3, b: Vector3) -> Vector3:
 	var t := PackedVector3Array()
 	for v: Vector3 in [a, b - a * 0.5, -b - a * 0.5]:
 		var d := (pos + v * 0.7).normalized()
-		t.append(d * (R + relief.hauteur_sol(d)))
+		t.append(d * (relief.rayon + relief.hauteur_sol(d)))
 	var n := (t[1] - t[0]).cross(t[2] - t[0]).normalized()
 	return n if n.dot(haut) > 0.0 else -n
 

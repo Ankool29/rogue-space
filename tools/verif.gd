@@ -2,7 +2,8 @@ extends SceneTree
 ## Vérification sans écran : scripts, forme de la planète, robot pilote.
 ## godot --headless --path . -s res://tools/verif.gd
 
-const R := Reglages.RAYON
+const DEPART := Vector3(0.25, 0.35, 0.9)
+var R := 1500.0
 var echecs := 0
 var dernier := ""
 
@@ -14,15 +15,25 @@ func ok(cond: bool, nom: String) -> void:
 
 
 func _initialize() -> void:
-	for f in ["main", "reglages", "sim/relief", "sim/vol", "sim/marche", "sim/semis", "sim/meteo", "sim/survie", "rendu/maille", "rendu/astronaute", "rendu/decor", "rendu/planete", "rendu/vaisseau", "interface/tableau"]:
+	for f in ["main", "reglages", "sim/monde", "sim/systeme", "sim/relief", "sim/vol", "sim/marche", "sim/semis", "sim/meteo", "sim/survie", "rendu/maille", "rendu/astronaute", "rendu/decor", "rendu/flore", "rendu/planete", "rendu/vaisseau", "interface/tableau"]:
 		var s: GDScript = load("res://scripts/%s.gd" % f)
 		ok(s != null and s.can_instantiate(), "script " + f)
-	var relief := Relief.new(Reglages.GRAINE)
+	var systeme := Systeme.new(Reglages.GRAINE)
+	var essai := Monde.new(Monde.TEMPEREE, 4)  # monde témoin : collines et montagnes, sans mer
+	essai.forme = Monde.COLLINES
+	essai.liquide = Monde.SEC
+	essai.monts = 1.0
+	essai._valeurs.erase("air_jour")
+	essai._valeurs.erase("air_nuit")
+	var relief := Relief.new(essai)
+	R = relief.rayon
 	_planete(relief)
 	_raccords(relief)
 	_robot(relief)
 	_pieton(relief)
 	_survie(relief)
+	_univers()
+	_voyage(systeme)
 	print("RESULTAT echecs=%d" % echecs)
 	quit(1 if echecs else 0)
 
@@ -49,7 +60,7 @@ func _planete(r: Relief) -> void:
 			if absf(nn.dot(d)) > cos(Reglages.POSE_PENTE):
 				plats += 1
 	print("relief de %.0f à %.0f m, posable à %d %%" % [bas, sommet, plats * 1000 / n])
-	ok(bas > Reglages.RELIEF_MIN and sommet < Reglages.RELIEF_MAX, "relief dans les bornes")
+	ok(bas > r.bas and sommet < r.haut, "relief dans les bornes")
 	ok(plats * 10.0 / n > 0.35, "assez de terrain posable")
 	# Le sol de contact est bien celui affiché
 	var pire := 0.0
@@ -139,7 +150,7 @@ func _raccords(r: Relief) -> void:
 
 
 func _robot(r: Relief) -> void:
-	var v := Vol.new(r, r.zone_plate(Reglages.DEPART))
+	var v := Vol.new(r, r.zone_plate(DEPART))
 	v.contact.connect(func(q: String, _n: float) -> void: dernier = q)
 	var depart := v.pos
 	var dt := 1.0 / 60.0
@@ -187,7 +198,7 @@ func _robot(r: Relief) -> void:
 	print("       atterrissage : %s en %.0f s" % [dernier, t])
 	ok(dernier != "", "le vaisseau touche le sol")
 	# Descente à fond en plaine : doit être brutale, pas mortelle
-	var w := Vol.new(r, r.zone_plate(Reglages.DEPART))
+	var w := Vol.new(r, r.zone_plate(DEPART))
 	w.contact.connect(func(q: String, _n: float) -> void: dernier = q)
 	w.gaz = 1.0
 	for i in 400:
@@ -200,7 +211,7 @@ func _robot(r: Relief) -> void:
 			break
 	ok(dernier == "brutal", "descente à fond : " + dernier)
 	# Piqué moteur à fond
-	w = Vol.new(r, r.zone_plate(Reglages.DEPART))
+	w = Vol.new(r, r.zone_plate(DEPART))
 	w.contact.connect(func(q: String, _n: float) -> void: dernier = q)
 	w.gaz = 1.0
 	for i in 1200:
@@ -217,20 +228,11 @@ func _robot(r: Relief) -> void:
 			break
 	ok(dernier == "rate", "piqué à fond : " + dernier)
 	ok(w.pos.is_finite() and w.alt_sol > -1.0, "position saine après un choc")
-	# Limite de zone
-	w.train = false
-	w.pose = false
-	w.gaz = 1.0
-	w.manche = Vector2.ZERO
-	for i in 6000:
-		w.manche.y = clampf((0.98 + w.base.z.dot(w.pos.normalized())) * 3.0, -1, 1)
-		w.pas(dt)
-	ok(w.alt < Reglages.LIMITE_ALT + 500.0, "limite de zone (%.0f m)" % w.alt)
 
 
 func _pieton(r: Relief) -> void:
 	var dt := 1.0 / 60.0
-	var v := Vol.new(r, r.zone_plate(Reglages.DEPART))
+	var v := Vol.new(r, r.zone_plate(DEPART))
 	var m := Marche.new(r, v)
 	m.sortir()
 	var vide := PackedVector4Array()
@@ -277,7 +279,7 @@ func _pieton(r: Relief) -> void:
 	for i in 60 * 90:
 		m.manche = Vector2(0, 1)
 		m.pas(dt, vide)
-		sous = minf(sous, m.pos.length() - Reglages.RAYON - r.hauteur_sol(m.pos.normalized()))
+		sous = minf(sous, m.pos.length() - r.rayon - r.hauteur_sol(m.pos.normalized()))
 		if m.glisse:
 			glissades += 1
 	ok(sous > -0.01 and m.pos.is_finite(), "course de 90 s, %.0f m plus loin, %d %% en glissade" % [m.pos.distance_to(depart), glissades * 100 / 5400])
@@ -286,7 +288,7 @@ func _pieton(r: Relief) -> void:
 	for i in 40000:
 		var y := 1.0 - 2.0 * (i + 0.5) / 40000
 		var d := Vector3(cos(i * 2.399963) * sqrt(1 - y * y), y, sin(i * 2.399963) * sqrt(1 - y * y))
-		m.pos = d * (Reglages.RAYON + r.hauteur_sol(d))
+		m.pos = d * (r.rayon + r.hauteur_sol(d))
 		m.avant = Marche._plat(Vector3(0.3, 0.8, 0.5), d)
 		if m._normale(d, m.avant, m.avant.cross(d)).angle_to(d) > Reglages.PENTE_GLISSE + 0.1:
 			raide = d
@@ -301,7 +303,7 @@ func _pieton(r: Relief) -> void:
 	# Décor
 	var d0 := v.pos.normalized()
 	var t := Time.get_ticks_usec()
-	var cles := Semis.autour(d0, Reglages.DECOR_PORTEE)
+	var cles := Semis.autour(r, d0, Reglages.DECOR_PORTEE)
 	var t1 := Time.get_ticks_usec()
 	var total := 0
 	for k: Vector3i in cles:
@@ -314,7 +316,7 @@ func _pieton(r: Relief) -> void:
 
 func _survie(r: Relief) -> void:
 	var dt := 1.0 / 30.0
-	var v := Vol.new(r, r.zone_plate(Reglages.DEPART))
+	var v := Vol.new(r, r.zone_plate(DEPART))
 	var duree := func(effort: float, jour: float, alt: float, tempete: float) -> Array:
 		var s := Survie.new()
 		var fin := [""]
@@ -383,7 +385,7 @@ func _survie(r: Relief) -> void:
 	ok(tirages[0] > tirages[1] and tirages[1] > tirages[2] and tirages[2] > 400, "intensités tirées : %s" % [tirages])
 	ok(m.locale(900.0) == 0.0, "pas de tempête dans l'espace")
 	# Grosse chute
-	var p := Marche.new(r, Vol.new(r, r.zone_plate(Reglages.DEPART)))
+	var p := Marche.new(r, Vol.new(r, r.zone_plate(DEPART)))
 	p.sortir()
 	var chocs := []
 	p.chute.connect(func(x: float) -> void: chocs.append(x))
@@ -394,3 +396,171 @@ func _survie(r: Relief) -> void:
 		for i in 200:
 			p.pas(dt, PackedVector4Array())
 	ok(chocs.size() == 1, "chute de 4 m sans mal, de 15 m avec (%s m/s)" % [chocs])
+
+
+func _univers() -> void:
+	var nombres := {}
+	var bons := true
+	var ecart := INF
+	var signatures := {}
+	var total := 0
+	var lunes := 0
+	var anneaux := 0
+	for g in 80:
+		var s := Systeme.new(g * 7919 + 1)
+		var types := {}
+		var n := 0
+		for m in s.mondes:
+			if m.parent < 0:
+				n += 1
+				if types.has(m.type):
+					bons = false
+				types[m.type] = true
+			else:
+				lunes += 1
+			anneaux += 1 if m.anneau_bords != Vector2.ZERO else 0
+			total += 1
+			var teinte := Color(m.sol[1].x, m.sol[1].y, m.sol[1].z)
+			var ciel: Vector3 = m.fiche("beta") * 270.0
+			signatures[[m.type, m.forme, int(teinte.h * 8.0), int(Color(ciel.x, ciel.y, ciel.z).h * 6.0), m.flore[2]]] = true
+		nombres[n] = nombres.get(n, 0) + 1
+		if not s.mondes[s.depart].type in Monde.HABITABLES or s.mondes[s.depart].parent >= 0:
+			bons = false
+		for t in range(0, 7200, 600):
+			for i in s.mondes.size():
+				for j in i:
+					ecart = minf(ecart, s.position(i, t).distance_to(s.position(j, t)) - s.mondes[i].rayon - s.mondes[j].rayon)
+	ok(bons and nombres.size() == 4, "80 univers : nombre de planètes %s, %d lunes, %d anneaux, jamais deux fois le même type" % [nombres, lunes, anneaux])
+	ok(signatures.size() > total * 0.75, "%d planètes, %d apparences différentes" % [total, signatures.size()])
+	ok(ecart > 3000.0, "astres jamais trop proches (%.0f m)" % ecart)
+	# Chaque forme de relief, chaque type
+	for f in Monde.FORMES.size():
+		var pires := 100
+		var hmax := 0.0
+		for g in 4:
+			var m := Monde.new([0, 2, 1, 6][g], 1000 + g * 77, g == 3)
+			m.forme = f
+			var x := _mesure(Relief.new(m))
+			pires = mini(pires, x[0])
+			hmax = maxf(hmax, x[1])
+			if x[2] > 3:
+				ok(false, "%s : relief hors bornes" % Monde.FORMES[f])
+		ok(pires >= 14, "forme %s : posable à %d %% au moins, jusqu'à %.0f m" % [Monde.FORMES[f], pires, hmax])
+	for t in Monde.TYPES.size():
+		var secs := 0
+		for g in 6:
+			var r := Relief.new(Monde.new(t, 50 + g * 31))
+			var d := r.zone_plate(Vector3(0.3 * g - 1.0, 0.4, 0.8))
+			secs += 1 if r.profondeur(d) == 0.0 else 0
+		ok(secs == 6, "type %s : on trouve toujours un sol sec" % Monde.TYPES[t].nom)
+	# Liquides
+	for t: int in [Monde.OCEANIQUE, Monde.TOXIQUE, Monde.VOLCANIQUE]:
+		var r := Relief.new(Monde.new(t, 9))
+		var d := Vector3.ZERO
+		for i in 20000:
+			d = Vector3(sin(i * 1.7), cos(i * 2.3), sin(i * 0.9 + 1.0)).normalized()
+			if r.profondeur(d) > 6.0:
+				break
+		var v := Vol.new(r, d)
+		var m := Marche.new(r, v)
+		m.sortir()
+		m.pos = d * (r.rayon + r.hauteur_sol(d))
+		var s := Survie.new()
+		var fin := [""]
+		s.evanoui.connect(func(c: String) -> void: fin[0] = c)
+		var x := 0.0
+		while fin[0] == "" and x < 200.0:
+			m.pas(0.05, PackedVector4Array())
+			s.immersion = m.immersion
+			s.pas(0.05, true, 0.0, v, 1.0, 5.0, 0.0)
+			x += 0.05
+		ok(fin[0] != "" and x < 100.0, "dans le liquide, %s : %.0f s (%s)" % [Monde.TYPES[t].nom, x, fin[0]])
+
+
+## Part posable (%), hauteur maximale, points hors bornes.
+func _mesure(r: Relief) -> Array:
+	var plats := 0
+	var hors := 0
+	var hmax := 0.0
+	for i in 2000:
+		var y := 1.0 - 2.0 * (i + 0.5) / 2000
+		var d := Vector3(cos(i * 2.4) * sqrt(1 - y * y), y, sin(i * 2.4) * sqrt(1 - y * y))
+		var h := r.hauteur(d)
+		hmax = maxf(hmax, h)
+		if h < r.bas or h > r.haut:
+			hors += 1
+		var a := d.cross(Vector3.RIGHT if absf(d.x) < 0.9 else Vector3.UP).normalized() * (4.0 / r.rayon)
+		if Vector2(r.hauteur((d + a).normalized()) - h, r.hauteur((d + d.cross(a)).normalized()) - h).length() / 4.0 < tan(Reglages.POSE_PENTE):
+			plats += 1
+	return [plats / 20, hmax, hors]
+
+
+	# Durée de survie à pied, au calme
+	for t in Monde.TYPES.size():
+		var v := Vol.new(Relief.new(Monde.new(t, 5)), DEPART)
+		var l := []
+		for jour: float in [1.0, 0.0]:
+			var s := Survie.new()
+			var fin := [""]
+			s.evanoui.connect(func(c: String) -> void: fin[0] = c)
+			var x := 0.0
+			while fin[0] == "" and x < 900.0:
+				s.pas(0.1, true, 0.4, v, jour, 5.0, 0.0)
+				x += 0.1
+			l.append("%d s (%s)" % [x, fin[0]])
+		print("       à pied, %s : jour %s, nuit %s" % [Monde.TYPES[t].nom, l[0], l[1]])
+
+
+## Voyages réels, avec changements de repère, comme dans le jeu.
+func _voyage(s: Systeme) -> void:
+	var dt := 1.0 / 60.0
+	for g: int in [Reglages.GRAINE, 11, 12, 13]:
+		s = Systeme.new(g)
+		var reliefs: Array[Relief] = []
+		for m in s.mondes:
+			reliefs.append(Relief.new(m))
+		var ici := s.depart
+		var v := Vol.new(reliefs[ici], reliefs[ici].zone_plate(s.lieu_depart()))
+		ok(s.lieu_depart().dot(s.soleil(ici, 0.0)) > 0.4, "univers %d, %d planètes : départ de jour" % [g, s.mondes.size()])
+		var t := 0.0
+		for cible in s.mondes.size():
+			if cible == ici:
+				continue
+			v.pose = false
+			v.train = false
+			var h := v.pos.normalized()
+			v.pos = h * (s.mondes[ici].rayon + 1000.0)
+			v._mesurer()
+			s.guider(ici, cible, v, t)
+			var loin := v.but.length()
+			v.propulser(true)
+			var duree := 0.0
+			var pres := INF
+			var saut := 0.0
+			var pmax := 0.0
+			while v.propulsion and duree < 200.0:
+				v.pas(dt)
+				s.devier(ici, v, dt)
+				var j := s.plus_proche(ici, v.pos, t)
+				if j != ici:
+					var ps := s.base(ici, t) * v.pos + s.position(ici, t)
+					var av := s.base(ici, t) * -v.base.z
+					s.changer_repere(ici, j, v, reliefs[j], t)
+					ici = j
+					saut = maxf(saut, ps.distance_to(s.base(ici, t) * v.pos + s.position(ici, t)))
+					saut = maxf(saut, av.distance_to(s.base(ici, t) * -v.base.z) * 100.0)
+				s.bornes(ici, v, t)
+				s.guider(ici, cible, v, t)
+				pres = minf(pres, v.pos.distance_to(s.centre_soleil(ici, t)) - s.rayon_soleil)
+				pres = minf(pres, v.alt)
+				pmax = maxf(pmax, v.vit.length())
+				t += dt
+				duree += dt
+			ok(ici == cible and duree < 80.0 and pres > 300.0 and saut < 0.5 and absf(v.alt - Reglages.ARRIVEE) < 450.0,
+				"  vers %s (%s), %.0f km : %.0f s, au plus près d'un astre %.0f m, raccord %.3f m" % [s.mondes[cible].nom, s.mondes[cible].fiche("nom"), loin / 1000.0, duree, pres, saut])
+			var bas := v.alt_sol
+			for i in 1200:
+				v.pas(dt)
+				bas = minf(bas, v.alt_sol)
+			if bas < 250.0:
+				ok(false, "  arrivée trop basse : %.0f m du sol" % bas)

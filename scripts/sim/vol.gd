@@ -4,8 +4,7 @@ extends RefCounted
 
 signal contact(resultat: String, vitesse: float)  # "pose", "brutal", "rate", "frotte"
 signal decollage
-
-const R := Reglages.RAYON
+signal arrive
 
 var relief: Relief
 var pos := Vector3.ZERO
@@ -23,13 +22,19 @@ var panne := false  # réservoir vide
 var peut_decoller := true
 var vent := Vector3.ZERO  # accélération due à la tempête
 var aide := false  # l'aide au redressement agit
+var propulsion := false
+var but := Vector3.ZERO  # centre de la planète visée
+var arrivee := 0.0  # distance d'arrêt à ce centre
+var obstacles := PackedVector4Array()  # centre et rayon à contourner
+var _allure_max := 1500.0  # selon la distance, pour des trajets de durée semblable
+var _redresse := 0.0  # secondes de remise à plat après l'arrivée
 var _taux := Vector2.ZERO
 
 
 func _init(r: Relief, depart: Vector3) -> void:
 	relief = r
 	var h := depart.normalized()
-	pos = h * (R + relief.hauteur_sol(h) + 5.0)
+	pos = h * (relief.rayon + relief.hauteur_sol(h) + 5.0)
 	base = _horizontale(h, Vector3.UP.cross(h))
 	_poser(_sous_les_pieds())
 	_mesurer()
@@ -45,6 +50,59 @@ static func _horizontale(haut: Vector3, avant: Vector3) -> Basis:
 
 func vitesse_verticale() -> float:
 	return vit.dot(pos.normalized())
+
+
+func changer_planete(r: Relief, p: Vector3, v: Vector3, b: Basis) -> void:
+	relief = r
+	pos = p
+	vit = v
+	base = b.orthonormalized()
+	_mesurer()
+
+
+func propulser(oui: bool) -> void:
+	propulsion = oui and alt > Reglages.PROPULSION_ALT and not panne
+	if propulsion:
+		train = false
+		_allure_max = clampf(pos.distance_to(but) / 28.0, 700.0, Reglages.PROPULSION_MAX)
+	gaz = 0.6
+	_taux = Vector2.ZERO
+
+
+## Pilote automatique vers la planète visée, en contournant ce qui gêne.
+func _propulser(dt: float) -> void:
+	var vers := but - pos
+	var loin := vers.length()
+	var dir := vers / loin
+	var pres := INF
+	for o in obstacles:
+		var c := Vector3(o.x, o.y, o.z) - pos
+		var l := c.dot(dir)
+		var e := c - dir * l
+		if l > 0.0 and l < loin and e.length() < o.w and l < pres:
+			pres = l
+			var cote := -e.normalized() if e.length() > 1.0 else base.y
+			vers = c + cote * o.w * 1.3
+			if c.length() < o.w * 1.35:
+				vers = cote - c.normalized() * 0.6  # tout près : on s'écarte d'abord
+	dir = vers.normalized()
+	var avant := -base.z
+	var angle := avant.angle_to(dir)
+	if angle > 0.001:
+		var axe := avant.cross(dir)
+		axe = axe.normalized() if axe.length() > 0.0001 else base.y
+		base = base.rotated(axe, angle * minf(1.0, 2.0 * dt) if angle < 0.6 else 1.2 * dt)
+	avant = -base.z
+	var allure := clampf((loin - arrivee) / 7.0, 260.0, _allure_max) * pow(maxf(avant.dot(dir), 0.0), 2.0)
+	vit = vit.lerp(avant * allure, 1.0 - exp(-1.3 * dt))
+	roulis = lerpf(roulis, 0.0, 1.0 - exp(-4.0 * dt))
+	if panne or manche.length() > 0.6:
+		propulser(false)
+	elif loin < arrivee + 200.0:
+		propulser(false)
+		gaz = 0.4
+		_redresse = 6.0
+		arrive.emit()
 
 
 func basculer_train() -> void:
@@ -65,7 +123,9 @@ func pas(dt: float) -> void:
 		vit = pos.normalized() * 2.0
 		decollage.emit()
 	var avant_haut := pos.normalized()
-	if train:
+	if propulsion:
+		_propulser(dt)
+	elif train:
 		_atterrissage(dt, avant_haut)
 	else:
 		_croisiere(dt, avant_haut)
@@ -89,15 +149,23 @@ func _croisiere(dt: float, haut: Vector3) -> void:
 	base = base.rotated(base.x, _taux.x * dt)
 	base = base.rotated(base.y, _taux.y * dt)
 	var avant := -base.z
+	if _redresse > 0.0:
+		_redresse = 0.0 if manche.length() > 0.2 else _redresse - dt
+		var plat := avant - haut * avant.dot(haut)
+		plat = plat.normalized() if plat.length() > 0.05 else base.y
+		var axe := avant.cross(plat)
+		if axe.length() > 0.01:
+			base = base.rotated(axe.normalized(), minf(avant.angle_to(plat), 1.0 * dt))
+			avant = -base.z
 	# Remet les ailes à plat, sauf quand le nez pointe vers le haut ou le bas.
-	var poids := 1.0 - pow(avant.dot(haut), 2.0)
+	var poids := (1.0 - pow(avant.dot(haut), 2.0)) * (1.0 - smoothstep(900.0, 2500.0, alt))
 	var angle := atan2(base.x.dot(haut), base.y.dot(haut))
 	base = base.rotated(avant, angle * poids * minf(1.0, 1.8 * dt))
 	# Aide : relève le nez si le sol arrive trop vite.
-	if alt < Reglages.RELIEF_MAX + 150.0:
+	if alt < relief.haut + 150.0:
 		var futur := pos + vit * 1.1
 		var d := futur.normalized()
-		var marge := futur.length() - R - relief.hauteur(d)
+		var marge := futur.length() - relief.rayon - relief.hauteur(d)
 		if marge < 14.0 and avant.dot(haut) < 0.5:
 			aide = true
 			base = base.rotated(base.x, clampf((14.0 - marge) / 25.0, 0.0, 1.0) * 1.0 * dt)
@@ -110,11 +178,7 @@ func _croisiere(dt: float, haut: Vector3) -> void:
 		but -= haut * (maxf(but.dot(haut), 0.0) + 5.0 + maxf(alt, 0.0) * 0.05)
 	vit = vit.lerp(but, 1.0 - exp(-lerpf(0.7, 1.4, atmo) * dt))
 	var portance := clampf(vit.dot(avant) / Reglages.VIT_PORTANCE, 0.0, 1.0)
-	vit -= haut * Reglages.GRAVITE * pow(R / pos.length(), 2.0) * (1.0 - portance) * dt
-	# Bord de la zone de jeu : freine ce qui s'éloigne.
-	var sortie := vit.dot(haut)
-	if alt > Reglages.LIMITE_ALT and sortie > 0.0:
-		vit -= haut * sortie * minf(1.0, (alt - Reglages.LIMITE_ALT) / 400.0)
+	vit -= haut * relief.monde.gravite * pow(relief.rayon / pos.length(), 2.0) * (1.0 - portance) * dt
 	roulis = lerpf(roulis, -manche.x * 0.75, 1.0 - exp(-4.0 * dt))
 	assiette = lerpf(assiette, 0.0, 1.0 - exp(-4.0 * dt))
 
@@ -138,8 +202,8 @@ func _atterrissage(dt: float, haut: Vector3) -> void:
 
 
 func _mesurer() -> void:
-	alt = pos.length() - R
-	if alt > Reglages.RELIEF_MAX + 300.0:
+	alt = pos.length() - relief.rayon
+	if alt > relief.haut + 300.0:
 		alt_sol = alt - relief.hauteur(pos.normalized()) - Reglages.PIEDS.y
 	else:
 		alt_sol = alt - relief.hauteur_sol(pos.normalized()) - Reglages.PIEDS.y
@@ -150,7 +214,7 @@ func _sous_les_pieds() -> PackedVector3Array:
 	var t := PackedVector3Array()
 	for s: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
 		var d := (pos + base.x * s.x * Reglages.PIEDS.x + base.z * s.y * Reglages.PIEDS.z).normalized()
-		t.append(d * (R + relief.hauteur_sol(d)))
+		t.append(d * (relief.rayon + relief.hauteur_sol(d)))
 	return t
 
 
@@ -181,6 +245,9 @@ func _toucher() -> void:
 		return
 	var n := _normale(sol)
 	var vn := -vit.dot(n)
+	if relief.monde.liquide == Monde.LAVE and relief.profondeur(haut) > 0.3:
+		_rater(vn, true)
+		return
 	if vn < 0.0:
 		pos += haut * -creux  # on s'éloigne déjà : simple correction
 		return
@@ -206,20 +273,21 @@ func _toucher() -> void:
 ## Remet le vaisseau posé sur le plat le plus proche.
 func ramener_au_sol() -> void:
 	var d := relief.zone_plate(pos)
-	pos = d * (R + relief.hauteur_sol(d) + 5.0)
+	pos = d * (relief.rayon + relief.hauteur_sol(d) + 5.0)
 	base = _horizontale(d, -base.z)
 	_poser(_sous_les_pieds())
 	_mesurer()
 
 
 ## Pas encore de mort définitive, on repart en vol stationnaire au-dessus.
-func _rater(vn: float) -> void:
-	var haut := pos.normalized()
-	pos = haut * (R + relief.hauteur_sol(haut) + 45.0)
+func _rater(vn: float, lave := false) -> void:
+	# Sans carburant, on ne pourrait pas choisir un meilleur endroit : on le choisit ici.
+	var haut := relief.zone_plate(pos) if panne or lave else pos.normalized()
+	pos = haut * (relief.rayon + relief.hauteur_sol(haut) + 45.0)
 	base = _horizontale(haut, -base.z)
 	vit = Vector3.ZERO
 	train = true
 	gaz = 0.5
 	_taux = Vector2.ZERO
 	_mesurer()
-	contact.emit("rate", vn)
+	contact.emit("lave" if lave else "rate", vn)

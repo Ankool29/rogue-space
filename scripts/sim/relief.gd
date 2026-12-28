@@ -4,7 +4,6 @@ extends RefCounted
 ## Lecture seule après _init : utilisable depuis plusieurs fils d'exécution.
 
 const N := Reglages.CELLULES
-const R := Reglages.RAYON
 
 ## Faces du cube : [normale, axe a, axe b] avec a x b = normale.
 const FACES: Array = [
@@ -16,19 +15,58 @@ const FACES: Array = [
 	[Vector3.FORWARD, Vector3.UP, Vector3.RIGHT],
 ]
 
+var monde: Monde
+var rayon := 1500.0
+var bas := -80.0  # bornes du relief, mesurées avec une marge
+var haut := 280.0
+var mer := -1.0e9  # niveau du liquide
+var niveaux := Vector4.ZERO  # altitudes qui séparent creux, plaine, colline, roche et sommet
+var _petit := 1.0  # réduit le relief des lunes
 var _continent := FastNoiseLite.new()
 var _masque := FastNoiseLite.new()
 var _crete := FastNoiseLite.new()
 var _colline := FastNoiseLite.new()
 var _detail := FastNoiseLite.new()
+var _cellule := FastNoiseLite.new()  # cratères, aiguilles, failles
+var _plaque := FastNoiseLite.new()  # hauteur propre à chaque plaque
 
 
-func _init(graine: int) -> void:
-	_regler(_continent, graine, 1.0 / 1300.0, FastNoiseLite.FRACTAL_FBM, 2)
-	_regler(_masque, graine + 1, 1.0 / 900.0, FastNoiseLite.FRACTAL_FBM, 2)
-	_regler(_crete, graine + 2, 1.0 / 520.0, FastNoiseLite.FRACTAL_RIDGED, 4)
-	_regler(_colline, graine + 3, 1.0 / 240.0, FastNoiseLite.FRACTAL_FBM, 3)
+func _init(m: Monde) -> void:
+	monde = m
+	rayon = m.rayon
+	_petit = clampf(rayon / 1500.0, 0.3, 1.0)
+	var graine := m.graine & 0xffffff
+	var f := 1.0 / (m.echelle * _petit)
+	_regler(_continent, graine, f / 1300.0, FastNoiseLite.FRACTAL_FBM, 2)
+	_regler(_masque, graine + 1, f / 900.0, FastNoiseLite.FRACTAL_FBM, 2)
+	_regler(_crete, graine + 2, f / 520.0, FastNoiseLite.FRACTAL_RIDGED, 4)
+	_regler(_colline, graine + 3, f / 240.0, FastNoiseLite.FRACTAL_FBM, 3)
 	_regler(_detail, graine + 4, 1.0 / 35.0, FastNoiseLite.FRACTAL_NONE, 1)
+	for b: FastNoiseLite in [_cellule, _plaque]:
+		_regler(b, graine + 5, f / 230.0, FastNoiseLite.FRACTAL_NONE, 1)
+		b.noise_type = FastNoiseLite.TYPE_CELLULAR
+		b.cellular_distance_function = FastNoiseLite.DISTANCE_EUCLIDEAN
+	_cellule.cellular_return_type = FastNoiseLite.RETURN_DISTANCE
+	_plaque.cellular_return_type = FastNoiseLite.RETURN_CELL_VALUE
+	if m.forme == Monde.FAILLES:
+		_cellule.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+	elif m.forme == Monde.AIGUILLES:
+		_cellule.frequency = f / 150.0
+		_plaque.frequency = f / 150.0
+	# Mesure : niveau de la mer et bandes de couleur, quelle que soit la forme.
+	var t := PackedFloat32Array()
+	for i in 4000:
+		var y := 1.0 - 2.0 * (i + 0.5) / 4000.0
+		var a := i * 2.399963
+		t.append(brut(Vector3(cos(a) * sqrt(1.0 - y * y), y, sin(a) * sqrt(1.0 - y * y))))
+	t.sort()
+	if m.liquide != Monde.SEC:
+		mer = t[int(m.part_mer * 4000.0)]
+	bas = maxf(t[0], mer) - 25.0
+	haut = t[-1] + 45.0
+	var terre := t.slice(int(m.part_mer * 4000.0) if m.liquide != Monde.SEC else 0)
+	var n := terre.size()
+	niveaux = Vector4(terre[int(n * 0.10)], terre[int(n * 0.52)], terre[int(n * 0.80)], terre[int(n * 0.965)])
 
 
 func _regler(b: FastNoiseLite, graine: int, freq: float, fractale: int, octaves: int) -> void:
@@ -39,44 +77,109 @@ func _regler(b: FastNoiseLite, graine: int, freq: float, fractale: int, octaves:
 	b.fractal_octaves = octaves
 
 
-## Altitude du relief (m) dans la direction unitaire d.
+## Altitude du sol ou du liquide (m) dans la direction unitaire d.
 func hauteur(d: Vector3) -> float:
-	var p := d * R
+	var h := brut(d)
+	if h >= mer:
+		return h
+	return mer + (_detail.get_noise_3dv(d * rayon) * 0.15 if monde.liquide == Monde.BANQUISE else 0.0)
+
+
+## Profondeur du liquide, 0 au sec. La banquise est solide.
+func profondeur(d: Vector3) -> float:
+	return 0.0 if monde.liquide == Monde.BANQUISE else maxf(mer - brut(d), 0.0)
+
+
+## Relief sans la mer.
+func brut(d: Vector3) -> float:
+	var p := d * rayon
+	var amp := monde.amplitude
 	var c := _continent.get_noise_3dv(p)
-	var h := c * 45.0 + _detail.get_noise_3dv(p) * 0.9
-	h += _colline.get_noise_3dv(p) * 34.0 * smoothstep(-0.15, 0.35, c)
+	var o := _colline.get_noise_3dv(p)
 	var m := smoothstep(0.02, 0.42, _masque.get_noise_3dv(p))
-	if m > 0.0:
+	var h := c * 45.0
+	match monde.forme:
+		Monde.COLLINES:
+			h += o * 34.0 * amp * smoothstep(-0.15, 0.35, c)
+		Monde.PICS:
+			h += o * 20.0 * amp
+			var k := _crete.get_noise_3dv(p) * 0.5 + 0.5
+			h += (0.25 + 0.75 * m) * k * k * k * 300.0 * amp
+		Monde.MESAS:
+			if m > 0.0:
+				var t := (m * 105.0 + _crete.get_noise_3dv(p) * 26.0) * amp / 30.0
+				var e := floorf(t)
+				h += (e + smoothstep(0.55, 1.0, t - e)) * 30.0
+		Monde.CRATERES:
+			var v := _cellule.get_noise_3dv(p) + 1.0
+			var force := 0.45 + 0.55 * absf(_plaque.get_noise_3dv(p))
+			h += o * 16.0 * amp + (smoothstep(0.0, 0.34, v) - 1.0) * 42.0 * amp * force
+			var b := (v - 0.40) / 0.08
+			h += exp(-b * b) * 15.0 * amp * force
+		Monde.DUNES:
+			# Longues vagues de sable, toutes orientées dans le même sens.
+			var v := 1.0 - absf(_colline.get_noise_3d(p.x * 1.2, p.y * 0.4, p.z * 1.2))
+			h = c * 30.0 + v * v * 27.0 * amp
+		Monde.CANYONS:
+			var v := absf(_masque.get_noise_3dv(p * 1.7))
+			h = c * 26.0 + o * 9.0 + 38.0 - (1.0 - smoothstep(0.025, 0.11, v)) * 88.0 * amp
+			h -= (1.0 - smoothstep(0.10, 0.17, v)) * 16.0
+		Monde.TERRASSES:
+			var t := (c * 62.0 + o * 42.0 * amp) / 13.0
+			var e := floorf(t)
+			h = (e + smoothstep(0.62, 1.0, t - e)) * 13.0
+		Monde.AIGUILLES:
+			var v := _cellule.get_noise_3dv(p) + 1.0
+			var x := _plaque.get_noise_3dv(p)
+			h += o * 14.0 + smoothstep(0.42, 0.20, v) * maxf(x + 0.35, 0.0) * 105.0 * amp
+		Monde.FAILLES:
+			var v := _cellule.get_noise_3dv(p) + 1.0
+			var x := _plaque.get_noise_3dv(p)
+			h = c * 34.0 + o * 8.0 + smoothstep(0.02, 0.15, v) * (34.0 + x * 26.0 * amp)
+		Monde.VALLEES:
+			var k := _crete.get_noise_3dv(p * 0.7) * 0.5 + 0.5
+			h += (k * k * 95.0 - 30.0) * amp + o * 10.0
+	if monde.monts > 0.0 and m > 0.0 and monde.forme != Monde.PICS:
 		var k := _crete.get_noise_3dv(p) * 0.5 + 0.5
-		h += m * k * k * 230.0
-	return h
+		h += m * k * k * 210.0 * monde.monts
+	return h * _petit + _detail.get_noise_3dv(p) * 0.8
 
 
-## Terrain plat et bas le plus proche de d, en cherchant en spirale.
+## Terrain sec et plat le plus proche de d, en cherchant en spirale.
 func zone_plate(d: Vector3) -> Vector3:
 	d = d.normalized()
 	var a := d.cross(Vector3.UP if absf(d.y) < 0.9 else Vector3.RIGHT).normalized()
 	var b := d.cross(a)
-	for i in 1500:
-		var e := (a * cos(i * 2.399963) + b * sin(i * 2.399963)) * sqrt(i) * 0.02
+	var secours := d
+	var trouve := false
+	for i in 2500:
+		var e := (a * cos(i * 2.399963) + b * sin(i * 2.399963)) * sqrt(i) * 0.024
 		var p := (d + e).normalized()
 		var h := hauteur(p)
-		if h < -8.0 or h > 14.0:
+		if h < mer + 1.5 or h > niveaux.z + 4.0:
 			continue
+		if not trouve:
+			trouve = true
+			secours = p
 		var plat := true
 		for k in 8:
-			var q := (p + (a * cos(k * PI / 4) + b * sin(k * PI / 4)) * (25.0 / R)).normalized()
-			if absf(hauteur(q) - h) > 2.0:
+			var q := (p + (a * cos(k * PI / 4) + b * sin(k * PI / 4)) * (14.0 / rayon)).normalized()
+			if absf(hauteur(q) - h) > 1.7:
 				plat = false
 				break
 		if plat:
 			return p
-	return d
+	return secours
 
 
 ## Variation de couleur lente, entre 0 et 1.
 func teinte(d: Vector3) -> float:
-	return clampf(_colline.get_noise_3dv(d * R * 0.6 + Vector3(900, 0, 0)) * 0.9 + 0.5, 0.0, 1.0)
+	return clampf(_colline.get_noise_3dv(d * rayon * 0.6 + Vector3(900, 0, 0)) * 0.9 + 0.5, 0.0, 1.0)
+
+
+## Partage le décor en zones, de part et d'autre de zéro.
+func bosquet(d: Vector3) -> float:
+	return _colline.get_noise_3dv(d * rayon * 0.5 + Vector3(0, 700, 0))
 
 
 ## Direction unitaire du point (u, v) de la face, u et v entre -1 et 1.
@@ -88,7 +191,7 @@ static func direction(face: int, u: float, v: float) -> Vector3:
 func _point(face: int, i: int, j: int) -> Vector3:
 	var g := float(N << Reglages.NIVEAU_MAX)
 	var d := direction(face, i / g * 2.0 - 1.0, j / g * 2.0 - 1.0)
-	return d * (R + hauteur(d))
+	return d * (rayon + hauteur(d))
 
 
 ## Altitude exacte du sol affiché (mailles les plus fines) dans la direction d.
@@ -109,7 +212,7 @@ func hauteur_sol(d: Vector3) -> float:
 	var b := _point(face, i + 1, j + 1)
 	var c := _point(face, i + 1, j) if gu - i > gv - j else _point(face, i, j + 1)
 	var n := (b - a).cross(c - a)
-	return n.dot(a) / n.dot(d) - R
+	return n.dot(a) / n.dot(d) - rayon
 
 
 ## Tableaux d'un morceau de relief. Appelé hors du fil principal.
@@ -117,16 +220,19 @@ func hauteur_sol(d: Vector3) -> float:
 ## le shader glisse de l'une à l'autre, donc pas de saut de détail ni de trou.
 func morceau(face: int, niveau: int, x: int, y: int) -> Dictionary:
 	var pas := 2.0 / float(N << niveau)
-	var centre := direction(face, (x * N + N * 0.5) * pas - 1.0, (y * N + N * 0.5) * pas - 1.0) * R
+	var centre := direction(face, (x * N + N * 0.5) * pas - 1.0, (y * N + N * 0.5) * pas - 1.0) * rayon
 	var cote := N + 1
 	var pts := PackedVector3Array()
 	pts.resize(cote * cote)
 	var uv := PackedVector2Array()
 	uv.resize(cote * cote)
+	var fond := PackedVector2Array()  # profondeur du liquide
+	fond.resize(cote * cote)
 	for j in cote:
 		for i in cote:
 			var d := direction(face, (x * N + i) * pas - 1.0, (y * N + j) * pas - 1.0)
-			pts[j * cote + i] = d * (R + hauteur(d)) - centre
+			pts[j * cote + i] = d * (rayon + hauteur(d)) - centre
+			fond[j * cote + i] = Vector2(profondeur(d) if mer > -1.0e8 else 0.0, 0.0)
 			uv[j * cote + i] = Vector2(teinte(d), fposmod(sin(i * 12.99 + j * 78.23 + x * 3.7 + y * 9.1) * 437.5, 1.0))
 	var portee := 1.0e9
 	if niveau > 0:
@@ -150,13 +256,14 @@ func morceau(face: int, niveau: int, x: int, y: int) -> Dictionary:
 	for k in bord():
 		pts.append(pts[k] + bas)
 		uv.append(uv[k])
+		fond.append(fond[k])
 		for q in 4:
 			ecart.append(ecart[k * 4 + q])
-	return {"pts": pts, "uv": uv, "ecart": ecart, "centre": centre}
+	return {"pts": pts, "uv": uv, "fond": fond, "ecart": ecart, "centre": centre}
 
 
-static func taille(niveau: int) -> float:
-	return R * PI * 0.5 / float(1 << niveau)
+func taille(niveau: int) -> float:
+	return rayon * PI * 0.5 / float(1 << niveau)
 
 
 ## Indices des sommets du bord, dans l'ordre du tour.
