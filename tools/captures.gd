@@ -20,6 +20,10 @@ func _ready() -> void:
 		await galerie()
 		get_tree().quit()
 		return
+	if OS.get_cmdline_user_args().has("genese"):
+		await genese()
+		get_tree().quit()
+		return
 	if OS.get_cmdline_user_args().has("voyage"):
 		await voyage()
 		get_tree().quit()
@@ -53,6 +57,8 @@ func placer(v: Vol, d: Vector3, h: float, train: bool, pente: float) -> void:
 
 func vue(nom: String, f: Callable) -> void:
 	f.call(jeu.vol)
+	jeu.systeme.situer_climat(jeu.ici, jeu.relief.climat, jeu.temps, true)
+	jeu._climat(0.0)
 	jeu._vue = jeu.vol.base.get_rotation_quaternion()
 	jeu._recul = Vector3(0, 9, 20) if jeu.vol.train else Vector3(0, 5.5, 21)
 	jeu._recentrer(true)
@@ -367,3 +373,96 @@ func galerie() -> void:
 		jeu.queue_free()
 		await get_tree().process_frame
 	get_tree().quit()
+
+
+## Charge un univers et se place dans le repère de la planète i.
+func charger(g: int, i: int) -> void:
+	if jeu:
+		remove_child(jeu)
+		jeu.queue_free()
+		await get_tree().process_frame
+	load("res://scripts/main.gd").graine_voulue = g
+	jeu = load("res://main.tscn").instantiate()
+	add_child(jeu)
+	jeu.set_process(false)
+	jeu.meteo.reste = 1.0e9
+	jeu.eruption.reste = 1.0e9
+	if i != jeu.ici:
+		jeu._passer(i)
+		jeu.meteo.reste = 1.0e9
+	jeu._a_presenter = false
+
+
+## Premier astre qui remplit une condition : [graine, rang].
+func chercher(f: Callable) -> Array:
+	for g in range(1, 400):
+		var s := Systeme.new(g)
+		for i in s.mondes.size():
+			if f.call(s.mondes[i]):
+				return [g, i]
+	return [1, 0]
+
+
+## Phénomènes de l'étape 5 : planète œil, gel nocturne, croûte de lave, éclipse, marée, aurore.
+func genese() -> void:
+	RenderingServer.render_loop_enabled = true
+	var a := chercher(func(m: Monde) -> bool: return m.type == Monde.OEIL and m.part_mer > 0.4)
+	await charger(a[0], a[1])
+	print("œil ", a, " ", jeu.relief.monde.t_moyenne, " verrou ", jeu.relief.monde.t_verrou)
+	jeu.tableau.presenter(jeu.relief.monde)
+	await vue("p1_oeil", func(v: Vol) -> void:
+		placer(v, Vector3(-0.15, 0.45, 1.0), v.relief.rayon * 2.2, false, -0.85))
+	# Mer gelée la nuit
+	a = chercher(func(m: Monde) -> bool: return m.liquide == Monde.EAU and not m.verrou and m.vie > 0.4 and m.t_moyenne - 0.32 * m.t_jour < m.gel - 4.0 and m.t_moyenne > 4.0 and m.part_mer > 0.3)
+	await charger(a[0], a[1])
+	var m: Monde = jeu.relief.monde
+	print("gel ", a, " ", m.t_moyenne, " jour ", m.t_jour, " gel ", m.gel)
+	for cas: Array in [["p2_mer_jour", -0.6], ["p3_mer_nuit", 1.45]]:
+		var cible_mer := Vector3.ZERO
+		var s0: Vector3 = jeu.relief.climat.soleil.rotated(Vector3.UP, cas[1])
+		for k in 4000:
+			var d := (s0 + Vector3(sin(k * 1.3), sin(k * 0.7), cos(k * 1.9)) * 0.0004 * k).normalized()
+			if jeu.relief.profondeur(d) > 5.0 and (jeu.relief.climat.solide(d) > 0.95) == (cas[0] == "p3_mer_nuit"):
+				cible_mer = d
+				break
+		await vue(cas[0], func(v: Vol) -> void:
+			placer(v, cible_mer, 22.0, true, 0.0))
+		print(cas[0], " solide=", jeu.relief.climat.solide(cible_mer), " air=", jeu.survie.temperature)
+	# Lave et croûte
+	a = chercher(func(x: Monde) -> bool: return x.liquide == Monde.LAVE and x.t_jour > 60.0 and x.part_mer > 0.2)
+	await charger(a[0], a[1])
+	for cas: Array in [["p4_lave_jour", -0.3], ["p5_lave_nuit", 2.9]]:
+		await vue(cas[0], func(v: Vol) -> void:
+			placer(v, jeu.relief.climat.soleil.rotated(Vector3.UP, cas[1]), v.relief.rayon * 0.35, false, -0.6))
+	# Éclipse : on avance le temps jusqu'à ce que le soleil soit caché
+	for g in range(1, 60):
+		await charger(g, Systeme.new(g).depart)
+		var c: Climat = jeu.relief.climat
+		var trouve := false
+		for k in 400:
+			jeu.temps = k * 4.0
+			jeu.systeme.situer_climat(jeu.ici, c, jeu.temps, true)
+			if c.occulteur.w > 0.0:
+				for q in 60:
+					var d := (c.soleil + Vector3(sin(q * 1.1), cos(q * 1.7), sin(q * 2.3)) * 0.5).normalized()
+					if c.eclipse(d * jeu.relief.rayon) > 0.95 and not jeu.relief.monde.verrou:
+						lieu = d
+						trouve = true
+						break
+			if trouve:
+				break
+		if trouve:
+			print("éclipse univers ", g, " t=", jeu.temps)
+			await vue("p6_eclipse_sol", func(v: Vol) -> void:
+				placer(v, lieu, 30.0, false, 0.35))
+			var garde: Vector3 = lieu
+			await vue("p7_eclipse_haut", func(v: Vol) -> void:
+				placer(v, garde + Vector3(0.2, 0.5, 0.1), 2600.0, false, -0.8))
+			break
+	# Aurore
+	a = chercher(func(x: Monde) -> bool: return x.vie > 0.4 and x.pression > 0.8 and x.chaleur_etoile < 4000.0 and not x.verrou)
+	await charger(a[0], a[1])
+	jeu.eruption.aurore = 1.0
+	RenderingServer.global_shader_parameter_set("aurore", 1.0)
+	await vue("p8_aurore", func(v: Vol) -> void:
+		placer(v, v.relief.zone_plate(-jeu.relief.climat.soleil), 25.0, false, 0.12))

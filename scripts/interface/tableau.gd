@@ -21,6 +21,8 @@ var vol: Vol
 var marche: Marche
 var survie: Survie
 var meteo: Meteo
+var eruption: Eruption
+var abrite := false
 var a_pied := false:
 	set(v):
 		a_pied = v
@@ -63,7 +65,7 @@ func annoncer(texte: String, couleur: Color, duree := 2.5) -> void:
 ## Nom et danger de la planète, en approchant.
 func presenter(m: Monde) -> void:
 	_monde = m
-	_presente = 7.0
+	_presente = 9.0
 
 
 func _vise() -> bool:
@@ -224,9 +226,14 @@ func _draw() -> void:
 		var c := clampf(_presente, 0.0, 1.0)
 		_texte(Vector2(size.x * 0.5, size.y * 0.33), "%s, %s %s" % [_monde.nom, "lune" if _monde.parent >= 0 else "planète", _monde.fiche("nom")], 21, Color(1, 1, 1, c))
 		_texte(Vector2(size.x * 0.5, size.y * 0.33 + 24), _monde.fiche("danger"), 15, Color(ORANGE, c))
+		_texte(Vector2(size.x * 0.5, size.y * 0.33 + 45), _monde.pourquoi, 14, Color(1, 1, 1, 0.8 * c))
 	if vol.propulsion or _vise():
 		_propulsion()
-	if meteo.locale(vol.alt if not a_pied else 0.0) <= 0.0 and meteo.phase != Meteo.ANNONCE:
+	if eruption.phase == Eruption.ANNONCE:
+		_alerte("Éruption de l'étoile dans %d s" % ceili(eruption.reste))
+	elif eruption.phase == Eruption.ERUPTION:
+		_alerte("Radiations : à l'abri" if abrite else "Radiations : mets-toi à l'ombre !")
+	elif meteo.locale(vol.alt if not a_pied else 0.0) <= 0.0 and meteo.phase != Meteo.ANNONCE:
 		pass
 	elif vol.alt > 900.0 and not a_pied:
 		pass
@@ -263,7 +270,7 @@ func _texte(p: Vector2, t: String, taille: int, c: Color) -> void:
 func _tempete() -> String:
 	var n: String = vol.relief.monde.fiche("tempete")
 	var i := meteo.nom()
-	if n in ["Blizzard", "Ouragan", "Orage de spores"]:
+	if n in ["Blizzard", "Ouragan", "Orage"]:
 		i = ["léger", "moyen", "violent"][meteo.sorte]
 	return n + " " + i
 

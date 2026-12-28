@@ -16,6 +16,7 @@ const FACES: Array = [
 ]
 
 var monde: Monde
+var climat: Climat
 var rayon := 1500.0
 var bas := -80.0  # bornes du relief, mesurées avec une marge
 var haut := 280.0
@@ -33,6 +34,7 @@ var _plaque := FastNoiseLite.new()  # hauteur propre à chaque plaque
 
 func _init(m: Monde) -> void:
 	monde = m
+	climat = Climat.new(m)
 	rayon = m.rayon
 	_petit = clampf(rayon / 1500.0, 0.3, 1.0)
 	var graine := m.graine & 0xffffff
@@ -88,6 +90,14 @@ func hauteur(d: Vector3) -> float:
 ## Profondeur du liquide, 0 au sec. La banquise est solide.
 func profondeur(d: Vector3) -> float:
 	return 0.0 if monde.liquide == Monde.BANQUISE else maxf(mer - brut(d), 0.0)
+
+
+## Profondeur du moment : la marée la réduit, le gel l'annule.
+func fond_vivant(d: Vector3) -> float:
+	if mer < -1.0e8:
+		return 0.0
+	var f := profondeur(d) - climat.baisse(d)
+	return maxf(f, 0.0) if f > 0.0 and climat.solide(d) < 0.5 else 0.0
 
 
 ## Relief sans la mer.
@@ -172,9 +182,15 @@ func zone_plate(d: Vector3) -> Vector3:
 	return secours
 
 
-## Variation de couleur lente, entre 0 et 1.
+## Sécheresse, entre 0 (humide) et 1 : l'air lâche sa pluie sur le versant au vent.
 func teinte(d: Vector3) -> float:
-	return clampf(_colline.get_noise_3dv(d * rayon * 0.6 + Vector3(900, 0, 0)) * 0.9 + 0.5, 0.0, 1.0)
+	var p := d * rayon
+	var n := _colline.get_noise_3dv(p * 0.6 + Vector3(900, 0, 0)) * 0.9 + 0.5
+	if monde.pression <= 0.0 or monde.eau < 0.1:
+		return clampf(n, 0.0, 1.0)
+	var amont := smoothstep(0.02, 0.42, _masque.get_noise_3dv(p - climat.vent(d) * 260.0 * _petit))
+	var ici := smoothstep(0.02, 0.42, _masque.get_noise_3dv(p))
+	return clampf(n * 0.6 + 0.42 - monde.eau * 0.4 + 0.55 * amont - 0.40 * ici, 0.0, 1.0)
 
 
 ## Partage le décor en zones, de part et d'autre de zéro.
@@ -188,14 +204,19 @@ static func direction(face: int, u: float, v: float) -> Vector3:
 	return (f[0] + f[1] * tan(u * PI * 0.25) + f[2] * tan(v * PI * 0.25)).normalized()
 
 
-func _point(face: int, i: int, j: int) -> Vector3:
+func _point(face: int, i: int, j: int, vif: bool) -> Vector3:
 	var g := float(N << Reglages.NIVEAU_MAX)
 	var d := direction(face, i / g * 2.0 - 1.0, j / g * 2.0 - 1.0)
-	return d * (rayon + hauteur(d))
+	var h := hauteur(d)
+	if vif and h <= mer:
+		h -= minf(profondeur(d), climat.baisse(d))
+	return d * (rayon + h)
 
 
 ## Altitude exacte du sol affiché (mailles les plus fines) dans la direction d.
-func hauteur_sol(d: Vector3) -> float:
+## vif : avec la marée du moment, donc seulement dans le fil principal.
+func hauteur_sol(d: Vector3, vif := true) -> float:
+	vif = vif and monde.marees > 0.0
 	var face := 0
 	var mieux := -2.0
 	for k in 6:
@@ -208,9 +229,9 @@ func hauteur_sol(d: Vector3) -> float:
 	var gv := (atan(d.dot(FACES[face][2]) / mieux) * 4.0 / PI + 1.0) * 0.5 * g
 	var i := clampi(int(gu), 0, g - 1)
 	var j := clampi(int(gv), 0, g - 1)
-	var a := _point(face, i, j)
-	var b := _point(face, i + 1, j + 1)
-	var c := _point(face, i + 1, j) if gu - i > gv - j else _point(face, i, j + 1)
+	var a := _point(face, i, j, vif)
+	var b := _point(face, i + 1, j + 1, vif)
+	var c := _point(face, i + 1, j, vif) if gu - i > gv - j else _point(face, i, j + 1, vif)
 	var n := (b - a).cross(c - a)
 	return n.dot(a) / n.dot(d) - rayon
 
@@ -245,7 +266,9 @@ func morceau(face: int, niveau: int, x: int, y: int) -> Dictionary:
 			var di := i & 1
 			var dj := j & 1
 			var e := Vector3.ZERO
+			fond[k].y = fond[k].x
 			if di | dj:
+				fond[k].y = (fond[k - di - dj * cote].x + fond[k + di + dj * cote].x) * 0.5
 				e = (pts[k - di - dj * cote] + pts[k + di + dj * cote]) * 0.5 - pts[k]
 			ecart[k * 4] = e.x
 			ecart[k * 4 + 1] = e.y

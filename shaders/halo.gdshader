@@ -24,6 +24,7 @@ void fragment() {
 	a.couchant = own_couchant;
 	a.plein = own_plein;
 	a.soleil = own_soleil;
+	a.lumiere = 1.0;
 	vec3 d = normalize(monde - CAMERA_POSITION_WORLD);
 	vec3 reste;
 	vec3 air = atmosphere(a, CAMERA_POSITION_WORLD, d, 1.0e6, 1.0, 6, reste);

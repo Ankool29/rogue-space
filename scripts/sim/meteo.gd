@@ -13,7 +13,7 @@ var reste := 0.0  # secondes avant la phase suivante
 var force := 0.0  # 0 calme, 1 tempête violente
 var sorte := 0  # rang dans Reglages.TEMPETES
 var calme := 1.0  # durée des accalmies selon la planète
-var _axe := Vector3.UP
+var climat: Climat
 var _t := 0.0
 var _hasard := RandomNumberGenerator.new()
 
@@ -27,8 +27,9 @@ func _init(graine := 0) -> void:
 
 
 ## Nouvelle planète : le temps y repart du calme.
-func changer(m: Monde) -> void:
-	calme = m.fiche("calme")
+func changer(c: Climat) -> void:
+	climat = c
+	calme = c.m.fiche("calme")
 	phase = CALME
 	force = 0.0
 	reste = _hasard.randf_range(Reglages.CALME_MIN, Reglages.CALME_MAX) * calme
@@ -75,7 +76,6 @@ func _suivante() -> void:
 			phase = ANNONCE
 			reste = Reglages.ANNONCE
 			_tirer()
-			_axe = Vector3(_hasard.randfn(), _hasard.randfn(), _hasard.randfn()).normalized()
 			annonce.emit()
 		ANNONCE:
 			phase = TEMPETE
@@ -97,10 +97,8 @@ func locale(alt: float) -> float:
 
 ## Direction du vent, à l'horizontale, dans la direction « haut ».
 func direction(haut: Vector3) -> Vector3:
-	var v := _axe.cross(haut)
-	if v.length_squared() < 0.0001:
-		v = haut.cross(Vector3.RIGHT)
-	return v.normalized()
+	var v := climat.vent(haut) if climat else Vector3.UP.cross(haut)
+	return v.normalized() if v.length_squared() > 0.0001 else haut.cross(Vector3.RIGHT).normalized()
 
 
 ## Rafales : entre 0,45 et 1.

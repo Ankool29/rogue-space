@@ -63,7 +63,7 @@ func pas(dt: float, obstacles: PackedVector4Array) -> void:
 	var allure := Reglages.VIT_MARCHE * minf(force / 0.7, 1.0)
 	if force > 0.7:
 		allure = lerpf(Reglages.VIT_MARCHE, Reglages.VIT_COURSE, (force - 0.7) / 0.3)
-	immersion = clampf(relief.profondeur(haut) / 1.2, 0.0, 1.0) if au_sol else 0.0
+	immersion = clampf(relief.fond_vivant(haut) / 1.2, 0.0, 1.0) if au_sol else 0.0
 	allure *= lerpf(1.0, Reglages.NAGE, immersion)
 	var voulu := (avant * manche.y + droite * manche.x).normalized() * allure + vent
 	var vv := vit.dot(haut)
@@ -81,7 +81,7 @@ func pas(dt: float, obstacles: PackedVector4Array) -> void:
 			vv = Reglages.VIT_SAUT
 			au_sol = false
 	else:
-		vv -= Reglages.GRAVITE_PIED * relief.monde.gravite / Reglages.GRAVITE * dt
+		vv -= Reglages.GRAVITE_PIED * relief.climat.pesanteur(haut) / Reglages.GRAVITE * dt
 	saut = false
 	pos += (vh + haut * vv) * dt
 	_ecarter(obstacles)

@@ -1,152 +1,267 @@
 class_name Monde
 extends RefCounted
-## Fiche d'une planète. Le type fixe le climat et le danger ; tout le reste (relief,
-## couleurs, ciel, mers, végétation, anneaux) est tiré séparément, d'où la variété.
+## Fiche d'une planète, déduite de quelques causes tirées au sort (éclairement, masse,
+## rayon, eau, gaz, volcanisme, rotation). Lois et sources : docs/ETAPE5.md.
 
-enum { TEMPEREE, GLACEE, DESERTIQUE, TOXIQUE, OCEANIQUE, VOLCANIQUE, MORTE, CRISTALLINE, LUXURIANTE }
+enum { TEMPEREE, GLACEE, DESERTIQUE, TOXIQUE, OCEANIQUE, VOLCANIQUE, MORTE, OEIL, CREPUSCULAIRE, LUXURIANTE, ETUVE, METHANE }
 enum { COLLINES, PICS, MESAS, CRATERES, DUNES, CANYONS, TERRASSES, AIGUILLES, FAILLES, VALLEES }  # formes du relief
 enum { SEC, EAU, ACIDE, LAVE, BANQUISE }  # ce qui remplit les creux
 
 const FORMES := ["collines", "pics", "plateaux", "cratères", "dunes", "canyons", "terrasses", "aiguilles", "failles", "vallées"]
-
-## t : teintes possibles du sol (début, fin) ; s, v : saturation et valeur ; ciel : teintes possibles.
-## mer : part de surface noyée ; arbres, touffes, rochers : rangs dans Flore.
-const TYPES: Array = [
-	{
-		"nom": "tempérée", "danger": "Gare aux tempêtes", "tempete": "Tempête",
-		"air_jour": 18.0, "air_nuit": -45.0, "souffle": 1.0, "acide": 0.0, "calme": 1.0, "brume": 0.0,
-		"formes": [COLLINES, VALLEES, TERRASSES, CANYONS, MESAS, AIGUILLES], "liquide": EAU, "mer": [0.0, 0.4],
-		"t": [0.0, 1.0], "s": [0.35, 0.62], "v": [0.40, 0.58], "ciel": [0.50, 0.66], "libre": 0.45, "air": [0.7, 1.3],
-		"arbres": [0, 4, 5, 6, 8, 9], "touffes": [0, 1, 4], "rochers": [0, 1], "parts": [0.15, 0.50, 0.28],
-	},
-	{
-		"nom": "glacée", "danger": "Froid permanent", "tempete": "Blizzard",
-		"air_jour": -18.0, "air_nuit": -65.0, "souffle": 1.0, "acide": 0.0, "calme": 1.0, "brume": 0.0,
-		"formes": [PICS, FAILLES, COLLINES, CANYONS, AIGUILLES, CRATERES], "liquide": BANQUISE, "mer": [0.2, 0.5],
-		"t": [0.45, 0.80], "s": [0.05, 0.32], "v": [0.70, 0.90], "ciel": [0.48, 0.80], "libre": 0.15, "air": [0.4, 0.9],
-		"arbres": [1, 4, 10, 11], "touffes": [2, 3], "rochers": [0, 3], "parts": [0.18, 0.18, 0.28],
-	},
-	{
-		"nom": "désertique", "danger": "Brûlante le jour, glaciale la nuit", "tempete": "Tempête de sable",
-		"air_jour": 64.0, "air_nuit": -30.0, "souffle": 1.0, "acide": 0.0, "calme": 0.7, "brume": 0.0,
-		"formes": [DUNES, MESAS, CANYONS, AIGUILLES, CRATERES, FAILLES], "liquide": SEC, "mer": [0.0, 0.0],
-		"t": [-0.06, 0.15], "s": [0.35, 0.68], "v": [0.62, 0.84], "ciel": [0.02, 0.15], "libre": 0.35, "air": [0.8, 1.5],
-		"arbres": [2, 11, 10, 7], "touffes": [0, 2, 3], "rochers": [0, 1, 2], "parts": [0.22, 0.12, 0.12],
-	},
-	{
-		"nom": "toxique", "danger": "L'oxygène part plus vite", "tempete": "Pluie acide",
-		"air_jour": 26.0, "air_nuit": -5.0, "souffle": 1.8, "acide": 1.0, "calme": 0.85, "brume": 0.09,
-		"formes": [CRATERES, COLLINES, FAILLES, TERRASSES, AIGUILLES], "liquide": ACIDE, "mer": [0.12, 0.38],
-		"t": [0.0, 1.0], "s": [0.22, 0.45], "v": [0.28, 0.42], "ciel": [0.14, 0.36], "libre": 0.25, "air": [1.0, 1.6],
-		"arbres": [3, 6, 0, 7, 9], "touffes": [2, 4, 1], "rochers": [0, 2], "parts": [0.14, 0.42, 0.28],
-	},
-	{
-		"nom": "océanique", "danger": "L'eau glace le corps", "tempete": "Ouragan",
-		"air_jour": 21.0, "air_nuit": -20.0, "souffle": 1.0, "acide": 0.0, "calme": 0.8, "brume": 0.0,
-		"formes": [COLLINES, VALLEES, AIGUILLES, TERRASSES, CRATERES], "liquide": EAU, "mer": [0.58, 0.76],
-		"t": [0.0, 1.0], "s": [0.40, 0.65], "v": [0.42, 0.62], "ciel": [0.48, 0.62], "libre": 0.30, "air": [0.8, 1.3],
-		"arbres": [5, 7, 6, 8], "touffes": [0, 1, 2], "rochers": [0, 2], "parts": [0.12, 0.50, 0.40],
-	},
-	{
-		"nom": "volcanique", "danger": "Fournaise : la lave tue", "tempete": "Pluie de cendres",
-		"air_jour": 58.0, "air_nuit": 44.0, "souffle": 1.2, "acide": 0.0, "calme": 0.8, "brume": 0.05,
-		"formes": [FAILLES, CRATERES, PICS, CANYONS, AIGUILLES], "liquide": LAVE, "mer": [0.14, 0.34],
-		"t": [-0.05, 0.10], "s": [0.08, 0.35], "v": [0.13, 0.26], "ciel": [-0.03, 0.09], "libre": 0.15, "air": [0.9, 1.6],
-		"arbres": [11, 10, 3], "touffes": [3, 2], "rochers": [2, 3, 0], "parts": [0.30, 0.06, 0.07],
-	},
-	{
-		"nom": "morte", "danger": "Sans air : chaud et froid extrêmes", "tempete": "Tempête",
-		"air_jour": 72.0, "air_nuit": -90.0, "souffle": 1.3, "acide": 0.0, "calme": 1.0e6, "brume": 0.0,
-		"formes": [CRATERES, FAILLES, COLLINES, PICS], "liquide": SEC, "mer": [0.0, 0.0],
-		"t": [0.0, 1.0], "s": [0.0, 0.20], "v": [0.34, 0.68], "ciel": [0.6, 0.6], "libre": 0.0, "air": [0.0, 0.0],
-		"arbres": [10], "touffes": [3], "rochers": [0, 1, 3], "parts": [0.34, 0.02, 0.02],
-	},
-	{
-		"nom": "cristalline", "danger": "Tempêtes d'éclats coupants", "tempete": "Tempête d'éclats",
-		"air_jour": 12.0, "air_nuit": -30.0, "souffle": 1.0, "acide": 1.3, "calme": 1.0, "brume": 0.0,
-		"formes": [FAILLES, AIGUILLES, TERRASSES, PICS, MESAS], "liquide": EAU, "mer": [0.0, 0.25],
-		"t": [0.0, 1.0], "s": [0.25, 0.48], "v": [0.55, 0.80], "ciel": [0.55, 0.95], "libre": 0.40, "air": [0.6, 1.2],
-		"arbres": [10, 1, 3], "touffes": [3, 2], "rochers": [3, 2], "parts": [0.24, 0.30, 0.35],
-	},
-	{
-		"nom": "luxuriante", "danger": "Brume épaisse : on s'y perd", "tempete": "Orage de spores",
-		"air_jour": 27.0, "air_nuit": 4.0, "souffle": 0.8, "acide": 0.6, "calme": 0.6, "brume": 0.13,
-		"formes": [COLLINES, VALLEES, TERRASSES, AIGUILLES, CANYONS], "liquide": EAU, "mer": [0.08, 0.4],
-		"t": [0.0, 1.0], "s": [0.50, 0.78], "v": [0.28, 0.48], "ciel": [0.25, 0.60], "libre": 0.40, "air": [1.0, 1.5],
-		"arbres": [0, 3, 5, 6, 7, 8, 9], "touffes": [0, 1, 2, 4], "rochers": [0, 2], "parts": [0.06, 0.55, 0.75],
-	},
+## Le type n'est qu'un constat, posé à la fin : nom, danger, nom des tempêtes.
+const TYPES := [
+	["tempérée", "Gare aux tempêtes", "Tempête"], ["glacée", "Froid permanent", "Blizzard"],
+	["désertique", "Rien pour s'abriter", "Tempête de sable"], ["toxique", "L'acide ronge, l'oxygène file", "Pluie acide"],
+	["océanique", "L'eau glace le corps", "Ouragan"], ["volcanique", "La lave tue", "Pluie de cendres"],
+	["morte", "Sans air : chaud et froid extrêmes", "Tempête"], ["œil", "Fournaise au centre, glace au dos", "Ouragan"],
+	["crépusculaire", "Brûlante d'un côté, gelée de l'autre", "Tempête de sable"], ["luxuriante", "On s'y perd vite", "Orage"],
+	["étuve", "Chaleur écrasante", "Pluie brûlante"], ["à méthane", "Un froid qui tue en une minute", "Pluie de méthane"],
 ]
-const HABITABLES := [TEMPEREE, OCEANIQUE, CRISTALLINE, LUXURIANTE]
 
 const DEBUTS := ["Kel", "Or", "Thé", "Va", "Mir", "Sol", "Ny", "Bra", "Ty", "Eri", "Cal", "Zu", "Ar", "Lun", "Pho", "Gal", "Ix", "Dra", "Oz", "Hé", "Jun", "Sé"]
 const MILIEUX := ["va", "ri", "no", "ta", "lé", "mo", "sha", "ki", "do", "ra", "", "", "bo", "xi"]
 const FINS := ["ris", "dor", "nia", "thos", "lune", "x", "mar", "sis", "gon", "vel", "ne", "ph", "tan", "ulia", "ron"]
+## Teinte, saturation, valeur des roches selon leur minéral dominant.
+const MINERAUX := {
+	"fer": [0.03, 0.55, 0.58], "soufre": [0.14, 0.55, 0.74], "carbone": [0.70, 0.08, 0.20], "silice": [0.10, 0.12, 0.76],
+	"cuivre": [0.46, 0.34, 0.50], "manganèse": [0.80, 0.30, 0.42], "basalte": [0.62, 0.10, 0.28], "olivine": [0.24, 0.32, 0.46],
+}
 
 var type := TEMPEREE
 var graine := 0
 var nom := ""
+var pourquoi := ""  # la cause la plus marquante, en une phrase
+# Causes
+var eclairement := 1.0  # Terre = 1
+var chaleur_etoile := 5700.0  # température de l'étoile
 var rayon := 1500.0
 var gravite := 14.0
+var eau := 0.5
+var gaz := 1.0
+var volcan := 0.0
+var verrou := false  # une face toujours au soleil
+var mineral := "fer"
+# Orbite et rotation
 var parent := -1  # rang de la planète autour de laquelle tourne cette lune
 var orbite := 20000.0
-var phase := 0.0  # angle de départ sur l'orbite
+var phase := 0.0
 var annee := 3600.0
 var jour := 600.0
-var tour := 0.0  # rotation de départ
-var axe := Basis.IDENTITY  # inclinaison
+var tour := 0.0
+var axe := Basis.IDENTITY
+# Conséquences : climat (degrés)
+var pression := 1.0
+var t_moyenne := 15.0
+var t_latitude := 30.0  # écart équateur-pôles
+var t_verrou := 0.0  # écart face éclairée - face sombre
+var t_jour := 60.0  # écart jour-nuit
+var t_altitude := 0.2  # degrés perdus par mètre
+var gel := -2.0  # le liquide devient solide en dessous
+var legerete := 0.0  # part du poids perdue à l'équateur
+var marees := 0.0  # hauteur entre haute et basse mer
+var vie := 0.0
+var t_vie := 15.0  # température préférée des plantes
+var givre := true  # de l'eau peut tomber en neige
 # Relief
 var forme := COLLINES
 var amplitude := 1.0
-var echelle := 1.0  # taille horizontale des formes
-var monts := 0.0  # montagnes ajoutées aux formes douces
+var echelle := 1.0
+var monts := 0.0
 var liquide := SEC
 var part_mer := 0.0
 # Couleurs (Vector3 : rouge, vert, bleu)
-var sol: Array[Vector3] = []  # creux, plaine x2, colline x2, roche x2, sommet
+var sol: Array[Vector3] = []  # creux, plaine humide, plaine sèche, colline x2, roche x2, sommet
 var mer_claire := Vector3.ZERO
 var mer_sombre := Vector3.ZERO
 var anneau := Vector3.ZERO
 var anneau_bords := Vector2.ZERO  # zéro : pas d'anneaux
 # Décor, dans l'ordre de Semis : rocher, touffe, arbre, touffe 2, arbre 2
 var flore: Array[int] = []
-var teintes: Array = []  # [couleur a, couleur b] par sorte
+var teintes: Array = []
 var densite := 1.0
 var taille_arbre := 1.0
 var _valeurs := {}
 
 
-func _init(t: int, g: int, lune := false) -> void:
-	type = t
+## causes : valeurs imposées ; ce qui manque est tiré au sort. "lune", "vivable" : cas particuliers.
+func _init(causes: Dictionary, g: int) -> void:
 	graine = g
 	var h := RandomNumberGenerator.new()
 	h.seed = g
+	var lune: bool = causes.get("lune", false)
+	var vivable: bool = causes.get("vivable", false)
 	nom = DEBUTS[h.randi() % DEBUTS.size()] + MILIEUX[h.randi() % MILIEUX.size()] + FINS[h.randi() % FINS.size()]
-	rayon = roundf(h.randf_range(330.0, 560.0) if lune else h.randf_range(1000.0, 1950.0))
-	gravite = Reglages.GRAVITE * (h.randf_range(0.35, 0.5) if lune else h.randf_range(0.8, 1.2))
-	jour = Reglages.JOURNEE * h.randf_range(0.8, 1.3)
+	eclairement = causes.get("eclairement", 1.0)
+	chaleur_etoile = causes.get("chaleur_etoile", 5700.0)
+	rayon = roundf(causes.get("rayon", h.randf_range(380.0, 680.0) if lune else h.randf_range(1250.0 if vivable else 900.0, 1950.0)))
+	var densite_roche := h.randf_range(0.95, 1.25) if vivable else h.randf_range(0.6, 1.4)
+	gravite = causes.get("gravite", Reglages.GRAVITE * clampf(rayon / 1500.0 * densite_roche, 0.30, 1.5))
+	eau = causes.get("eau", h.randf_range(0.35, 0.85) if vivable else clampf(h.randf_range(-0.3, 1.05), 0.0, 1.0))
+	gaz = causes.get("gaz", h.randf_range(0.8, 1.4) if vivable else exp(h.randfn(0.0, 0.8)))
+	volcan = causes.get("volcan", h.randf_range(0.0, 0.3) if vivable else pow(h.randf(), 2.3))
+	verrou = causes.get("verrou", false)
+	mineral = MINERAUX.keys()[h.randi() % MINERAUX.size()]
+	jour = causes.get("jour", Reglages.JOURNEE * (h.randf_range(0.25, 0.42) if h.randf() < 0.2 and not vivable else h.randf_range(0.75, 1.35)))
 	tour = h.randf() * TAU
-	axe = Basis(Vector3(h.randfn(), 0, h.randfn()).normalized(), h.randf_range(0.0, 0.5))
-	var f: Dictionary = TYPES[type]
-	forme = f.formes[h.randi() % f.formes.size()]
-	amplitude = h.randf_range(0.7, 1.35)
-	echelle = h.randf_range(0.7, 1.45)
-	monts = h.randf_range(0.0, 1.2) if h.randf() < 0.6 else 0.0
-	part_mer = h.randf_range(f.mer[0], f.mer[1])
-	if part_mer < 0.07:
-		part_mer = 0.0
-	liquide = f.liquide if part_mer > 0.0 else SEC
-	for k: String in ["air_jour", "air_nuit"]:
-		_valeurs[k] = f[k] + h.randf_range(-4.0, 4.0)
-	_couleurs(h, f)
-	_ciel(h, f)
-	_flore(h, f)
-	if not lune and h.randf() < 0.28:
+	if not verrou and not lune:
+		axe = Basis(Vector3(h.randfn(), 0, h.randfn()).normalized(), h.randf_range(0.0, 0.6))
+	_climat(h, vivable, lune)
+	_eaux(h)
+	_vivant(h)
+	_reliefs(h)
+	_nommer()
+	_ciel(h)
+	_couleurs(h)
+	_flore(h)
+	if not lune and h.randf() < (0.35 if gravite > 14.0 else 0.18):
 		anneau_bords = Vector2(rayon + 1000.0, rayon * h.randf_range(1.9, 2.5) + 700.0)
 		anneau = _rvb(h.randf(), h.randf_range(0.08, 0.45), h.randf_range(0.7, 0.95))
 
 
+func _climat(h: RandomNumberGenerator, vivable: bool, _lune: bool) -> void:
+	# Rivage cosmique : l'air reste si l'éclairement est sous une limite en vitesse de libération puissance 4.
+	var v2 := gravite / Reglages.GRAVITE * rayon / 1500.0
+	var limite := 7.0 * v2 * v2 / (eclairement * exp(h.randfn(0.0, 0.5)) * (1.5 if chaleur_etoile < 4000.0 else 1.0))
+	pression = 0.0
+	if limite > 1.0 or vivable:
+		pression = clampf(gaz * pow(maxf(limite, 1.0), 0.2) * sqrt(v2), 0.12, 4.5)
+	# Équilibre thermique, puis effet de serre.
+	var albedo := h.randf_range(0.12, 0.36)
+	var serre := 33.0 * pow(pression, 0.6) * h.randf_range(0.7, 1.7)
+	t_moyenne = 278.0 * pow(eclairement * (1.0 - albedo), 0.25) + serre - 273.0
+	if vivable:
+		t_moyenne = h.randf_range(8.0, 21.0)
+	t_moyenne += volcan * volcan * 25.0
+	# Un air épais transporte la chaleur et gomme les écarts.
+	t_latitude = 45.0 * exp(-pression * 0.35) + 8.0
+	t_jour = 0.0 if verrou else (120.0 * exp(-pression) + 18.0) * clampf(jour / Reglages.JOURNEE, 0.55, 1.3)
+	t_verrou = (85.0 * exp(-pression * 0.5) + 22.0) if verrou else 0.0
+	if verrou:
+		t_latitude = 0.0
+	t_altitude = 0.2 if pression > 0.0 else 0.0
+	legerete = 0.0 if verrou else clampf(pow(200.0 / jour, 2.0) * 0.55, 0.0, 0.6)
+
+
+func _eaux(h: RandomNumberGenerator) -> void:
+	liquide = SEC
+	givre = eau > 0.12 and pression > 0.0
+	if volcan > 0.72:
+		liquide = LAVE
+		part_mer = remap(volcan, 0.72, 1.0, 0.12, 0.36)
+		gel = t_moyenne + (0.0 if verrou else -0.17 * t_jour)  # croûte la nuit, ou sur la face sombre
+	elif pression > 0.7 and volcan > 0.45 and eau > 0.2 and t_moyenne > -30.0:
+		liquide = ACIDE
+		part_mer = eau * 0.45
+		gel = -45.0
+	elif pression > 0.5 and t_moyenne < -68.0:
+		liquide = EAU  # méthane : même comportement, autre couleur, autre gel
+		part_mer = clampf(eau * 0.7, 0.1, 0.6)
+		gel = -400.0
+	elif eau > 0.1 and pression > 0.0 and t_moyenne + t_verrou * 0.7 > -14.0 and t_moyenne < 80.0:
+		liquide = EAU
+		part_mer = pow(eau, 1.4) * 0.8
+		gel = -h.randf_range(0.0, 6.0)  # plus ou moins salée
+	elif eau > 0.15 and t_moyenne < -5.0:
+		liquide = BANQUISE
+		part_mer = eau * 0.55
+	if part_mer < 0.06:
+		part_mer = 0.0
+		liquide = SEC
+
+
+func _vivant(h: RandomNumberGenerator) -> void:
+	vie = 0.0
+	if pression < 0.2 or eau < 0.08 or volcan > 0.72:
+		return
+	var confort := 1.0 - smoothstep(18.0, 52.0, absf(t_moyenne - 18.0))
+	if verrou:
+		confort = maxf(confort, 0.45)  # l'anneau de crépuscule
+	vie = confort * clampf(eau * 1.7, 0.0, 1.0) * h.randf_range(0.6, 1.0) * (0.6 if liquide == ACIDE else 1.0)
+	t_vie = clampf(t_moyenne, -22.0, 48.0)
+
+
+func _reliefs(h: RandomNumberGenerator) -> void:
+	# Ce qui sculpte : impacts sans air, vent au sec, eau ailleurs, magma sur les mondes jeunes.
+	var choix: Array
+	if volcan > 0.72:
+		choix = [FAILLES, FAILLES, PICS, CRATERES, CANYONS]
+	elif pression < 0.2:
+		choix = [CRATERES, CRATERES, CRATERES, FAILLES, COLLINES]
+	elif eau < 0.12:
+		choix = [DUNES, DUNES, MESAS, CANYONS, AIGUILLES]
+	elif t_moyenne < -18.0:
+		choix = [PICS, PICS, FAILLES, COLLINES, CANYONS]
+	else:
+		choix = [VALLEES, COLLINES, TERRASSES, AIGUILLES, CANYONS, MESAS]
+	forme = choix[h.randi() % choix.size()]
+	var leger := Reglages.GRAVITE / gravite
+	amplitude = clampf(h.randf_range(0.75, 1.2) * pow(leger, 0.6), 0.55, 1.6)
+	echelle = h.randf_range(0.7, 1.45)
+	monts = clampf((volcan * 0.9 + h.randf_range(-0.25, 0.7)) * pow(leger, 0.8), 0.0, 1.4)
+
+
+func _nommer() -> void:
+	var chaud := t_moyenne + t_jour * 0.35
+	if liquide == LAVE:
+		type = VOLCANIQUE
+		pourquoi = "Jeune et brûlante à l'intérieur"
+	elif pression <= 0.0:
+		type = GLACEE if liquide == BANQUISE else MORTE
+		pourquoi = "Trop légère pour garder son air" if gravite < 11.0 else "Son étoile a soufflé son air"
+	elif verrou:
+		type = OEIL if part_mer > 0.0 and liquide == EAU else CREPUSCULAIRE
+		pourquoi = "Toujours la même face au soleil"
+	elif gel < -300.0:
+		type = METHANE
+		pourquoi = "Si froid que le gaz devient mer"
+	elif liquide == ACIDE:
+		type = TOXIQUE
+		pourquoi = "Ses volcans ont empoisonné ses mers"
+	elif t_moyenne > 52.0 and pression > 0.9:
+		type = ETUVE
+		pourquoi = "Son air épais piège la chaleur"
+	elif part_mer > 0.52 and liquide == EAU:
+		type = OCEANIQUE
+		pourquoi = "Presque toute couverte d'eau"
+	elif t_moyenne < -16.0:
+		type = GLACEE
+		pourquoi = "Loin de son étoile"
+	elif vie > 0.62:
+		type = LUXURIANTE
+		pourquoi = "Ni trop chaude, ni trop froide, et humide"
+	elif vie > 0.16:
+		type = TEMPEREE
+		pourquoi = "À bonne distance de son étoile"
+	else:
+		type = DESERTIQUE
+		pourquoi = "L'eau a disparu"
+	if type in [OEIL, CREPUSCULAIRE, VOLCANIQUE, MORTE, METHANE, TOXIQUE]:
+		pass  # leur cause principale est plus parlante
+	elif legerete > 0.25:
+		pourquoi = "Tourne si vite qu'on s'allège à l'équateur"
+	elif gravite < 7.5 and pression > 0.0:
+		pourquoi = "Pesanteur faible : tout y pousse haut"
+	elif gravite > 18.0:
+		pourquoi = "Pesanteur écrasante"
+	_valeurs = {
+		"nom": TYPES[type][0], "danger": TYPES[type][1], "tempete": TYPES[type][2],
+		"souffle": 1.3 if pression <= 0.0 else (1.8 if liquide == ACIDE else lerpf(1.1, 0.8, vie)),
+		"acide": 1.0 if liquide == ACIDE else 0.0,
+		"calme": 1.0e6 if pression <= 0.0 else clampf(1.15 - pression * 0.12, 0.55, 1.1),
+		"brume": 0.0,
+	}
+	if type == DESERTIQUE and chaud > 42.0:
+		_valeurs["danger"] = "Brûlante le jour, glaciale la nuit"
+	if pression > 2.6:
+		_valeurs["brume"] = 0.07
+	if type == ETUVE:
+		_valeurs["brume"] = 0.10
+	elif type == LUXURIANTE and eau > 0.6:
+		_valeurs["brume"] = 0.08
+
+
 func fiche(cle: String) -> Variant:
-	return _valeurs[cle] if _valeurs.has(cle) else TYPES[type][cle]
+	return _valeurs[cle]
 
 
 static func _rvb(t: float, s: float, v: float) -> Vector3:
@@ -154,38 +269,76 @@ static func _rvb(t: float, s: float, v: float) -> Vector3:
 	return Vector3(c.r, c.g, c.b)
 
 
-func _couleurs(h: RandomNumberGenerator, f: Dictionary) -> void:
-	var t := h.randf_range(f.t[0], f.t[1])
-	var s := h.randf_range(f.s[0], f.s[1])
-	var v := h.randf_range(f.v[0], f.v[1])
-	var ecarts := [0.06, -0.08, 0.12, -0.15, 0.33, 0.5]
-	var e: float = ecarts[h.randi() % ecarts.size()]
-	if f.t[1] - f.t[0] < 0.9:
-		e = clampf(e, -0.08, 0.08)  # types à teinte imposée
-	var tr := t + [0.0, 0.5, 0.42, 0.1][h.randi() % 4] as float
-	var sr := h.randf_range(0.06, 0.34)
-	var vr := clampf(v * h.randf_range(0.5, 0.8), 0.10, 0.5)
-	var creux := _rvb(t - e * 0.5, s * 1.1, v * 0.72)
-	match type:
-		OCEANIQUE:
-			creux = _rvb(h.randf_range(0.06, 0.15), 0.32, 0.86)  # plages
-		TOXIQUE:
-			creux = _rvb(h.randf(), 0.8, 0.66)
-		VOLCANIQUE:
-			creux = _rvb(h.randf_range(-0.02, 0.07), 0.75, 0.34)
-	sol = [creux, _rvb(t, s, v), _rvb(t + e * 0.35, s * 0.85, v * 1.08),
-		_rvb(t + e, s * 0.9, v * 0.92), _rvb(t + e * 1.3, s * 0.75, v * 0.82),
-		_rvb(tr, sr, vr), _rvb(tr + 0.04, sr * 0.8, vr * 1.25)]
-	var somme := h.randf()
-	sol.append(_rvb(t + 0.5, 0.06, 0.92) if somme < 0.5 else (_rvb(tr, sr * 1.6, vr * 1.7) if somme < 0.8 else _rvb(t + e, s * 1.1, 0.9)))
-	var tm := h.randf_range(0.46, 0.64)
-	if h.randf() < 0.3:
-		tm = h.randf()  # mers de couleur étrange
-	if type == TOXIQUE:
-		tm = h.randf_range(0.12, 0.38) if h.randf() < 0.6 else h.randf_range(0.75, 0.95)
+## L'air diffuse selon ses gaz et ses poussières ; le couchant prend la couleur opposée.
+func _ciel(h: RandomNumberGenerator) -> void:
+	var t := h.randf_range(0.54, 0.62)  # azote : bleu
+	var roche: Array = MINERAUX[mineral]
+	var x := h.randf()
+	if gel < -300.0:
+		t = h.randf_range(0.07, 0.12) if x < 0.6 else h.randf_range(0.45, 0.52)
+	elif liquide == ACIDE or type == ETUVE:
+		t = h.randf_range(0.10, 0.20) if x < 0.55 else h.randf_range(0.25, 0.38)
+	elif eau < 0.12 or liquide == LAVE:
+		t = roche[0] + h.randf_range(-0.04, 0.04)  # poussière du sol en suspension
+	elif chaleur_etoile < 4000.0:
+		t = h.randf_range(0.0, 0.12) if x < 0.4 else h.randf_range(0.44, 0.58)
+	elif x < 0.30:
+		t = h.randf()  # gaz rares
+	var c := _rvb(t, h.randf_range(0.55, 0.78), 1.0)
+	var force := 0.0037 * pow(clampf(pression, 0.0, 2.2), 0.7)
+	_valeurs["beta"] = Vector3(pow(c.x, 1.3), pow(c.y, 1.3), pow(c.z, 1.3)) * force
+	_valeurs["couchant"] = Vector3(0.18, 0.18, 0.18) + _rvb(t + 0.5 + h.randf_range(-0.09, 0.09), 0.78, 1.0) * 1.9
+	_valeurs["plein"] = Vector3.ONE * 0.92 + _rvb(t, 0.5, 1.0) * 0.18
+	var poudre := _rvb(roche[0], roche[1] * 0.8, 0.55)
+	if type in [GLACEE, METHANE]:
+		poudre = Vector3(0.66, 0.72, 0.80)
+	_valeurs["poussiere"] = (poudre * 0.7 + c * 0.2).clamp(Vector3.ONE * 0.1, Vector3.ONE * 0.75)
+
+
+func _couleurs(h: RandomNumberGenerator) -> void:
+	var r: Array = MINERAUX[mineral]
+	var t: float = r[0] + h.randf_range(-0.035, 0.035)
+	var s: float = r[1] * h.randf_range(0.95, 1.4)
+	var v: float = r[2] * h.randf_range(0.88, 1.12)
+	# Second minéral : collines et veines.
+	var autre: Array = MINERAUX[MINERAUX.keys()[h.randi() % MINERAUX.size()]]
+	var plaine_a := _rvb(t, s, v)
+	var plaine_b := _rvb(t + 0.03, s * 0.8, v * 1.12)
+	var plante := _feuillage(h)
+	if vie > 0.1:
+		var k := clampf(vie * 2.4, 0.0, 0.95)
+		plaine_a = plaine_a.lerp(_rvb(plante.x, plante.y * 0.85, clampf(plante.z * 0.95, 0.16, 0.6)), k)
+		plaine_b = plaine_b.lerp(_rvb(plante.x + 0.05, plante.y * 0.8, clampf(plante.z * 1.15, 0.2, 0.7)), k * 0.82)
+	if liquide == LAVE:
+		plaine_a *= 0.5
+		plaine_b *= 0.62
+	var colline := _rvb(autre[0], autre[1] * 0.8, clampf(autre[2], 0.25, 0.7))
+	if liquide == LAVE:
+		colline *= 0.55
+	var creux := plaine_a * 0.75
+	if liquide == EAU and pression > 0.0:
+		creux = _rvb(t + 0.04, 0.30, 0.82).lerp(plaine_b, 0.2)  # plages
+	elif liquide == ACIDE:
+		creux = _rvb(0.16, 0.8, 0.66)
+	elif liquide == LAVE:
+		creux = _rvb(0.02, 0.75, 0.30)
+	var roche := _rvb(t + 0.02, s * 0.6, clampf(v * 0.6, 0.12, 0.45))
+	sol = [creux, plaine_a, plaine_b, colline.lerp(plaine_b, 0.35), colline * 0.88, roche, roche * 1.3,
+		_rvb(autre[0], autre[1] * 1.2, clampf(autre[2] * 1.35, 0.35, 0.95))]
+	# Liquide
+	var tm := 0.52 + h.randf_range(-0.05, 0.10)
+	if h.randf() < 0.22:
+		tm = [0.0, 0.92, 0.80, 0.38, 0.12][h.randi() % 5]  # algues, sels, métaux dissous
 	mer_claire = _rvb(tm, 0.55, 0.72)
 	mer_sombre = _rvb(tm + 0.05, 0.80, 0.26)
-	if liquide == BANQUISE:
+	if gel < -300.0:
+		mer_claire = _rvb(0.08, 0.65, 0.50)
+		mer_sombre = _rvb(0.06, 0.75, 0.13)
+	elif liquide == ACIDE:
+		tm = h.randf_range(0.14, 0.36)
+		mer_claire = _rvb(tm, 0.65, 0.78)
+		mer_sombre = _rvb(tm + 0.05, 0.85, 0.32)
+	elif liquide == BANQUISE:
 		mer_claire = _rvb(tm, 0.12, 0.94)
 		mer_sombre = _rvb(tm, 0.42, 0.72)
 	elif liquide == LAVE:
@@ -193,34 +346,60 @@ func _couleurs(h: RandomNumberGenerator, f: Dictionary) -> void:
 		mer_sombre = Vector3(0.62, 0.10, 0.02)
 
 
-## Le ciel et son couchant sont de couleurs opposées, comme sur Terre et sur Mars.
-func _ciel(h: RandomNumberGenerator, f: Dictionary) -> void:
-	var t := h.randf_range(f.ciel[0], f.ciel[1])
-	if h.randf() < f.libre:
-		t = h.randf()
-	var air := h.randf_range(f.air[0], f.air[1])
-	var c := _rvb(t, h.randf_range(0.55, 0.78), 1.0)
-	_valeurs["beta"] = Vector3(pow(c.x, 1.3), pow(c.y, 1.3), pow(c.z, 1.3)) * 0.0037 * air
-	var q := _rvb(t + 0.5 + h.randf_range(-0.09, 0.09), 0.78, 1.0)
-	_valeurs["couchant"] = Vector3(0.18, 0.18, 0.18) + q * 1.9
-	_valeurs["plein"] = Vector3.ONE * 0.92 + _rvb(t, 0.5, 1.0) * 0.18
-	_valeurs["poussiere"] = (sol[3] * 0.6 + c * 0.25).clamp(Vector3.ONE * 0.1, Vector3.ONE * 0.72)
-	if h.randf() < 0.18 and f.brume == 0.0 and type != MORTE:
-		_valeurs["brume"] = h.randf_range(0.03, 0.09)
+## Teinte, saturation, valeur des feuilles selon la lumière de l'étoile.
+func _feuillage(h: RandomNumberGenerator) -> Vector3:
+	if chaleur_etoile < 4000.0:
+		# Peu de lumière visible : tout absorber, donc sombre.
+		return Vector3([0.78, 0.92, 0.62, 0.02, 0.35][h.randi() % 5] + h.randf_range(-0.04, 0.04), h.randf_range(0.25, 0.6), h.randf_range(0.14, 0.30))
+	if chaleur_etoile > 7000.0:
+		# Trop de bleu : du vert au jaune et au rouge.
+		return Vector3(fposmod(h.randf_range(-0.06, 0.30), 1.0), h.randf_range(0.55, 0.8), h.randf_range(0.45, 0.7))
+	if h.randf() < 0.55:
+		return Vector3(h.randf_range(0.20, 0.44), h.randf_range(0.45, 0.7), h.randf_range(0.36, 0.56))
+	return Vector3(h.randf(), h.randf_range(0.4, 0.7), h.randf_range(0.36, 0.58))
 
 
-func _flore(h: RandomNumberGenerator, f: Dictionary) -> void:
-	var a: Array = f.arbres.duplicate()
-	var t: Array = f.touffes.duplicate()
-	var arbre: int = a.pop_at(h.randi() % a.size())
-	var touffe: int = t.pop_at(h.randi() % t.size())
-	flore = [f.rochers[h.randi() % f.rochers.size()], touffe, arbre,
-		t[h.randi() % t.size()] if t.size() else touffe, a[h.randi() % a.size()] if a.size() else arbre]
-	densite = h.randf_range(0.45, 1.5)
-	taille_arbre = h.randf_range(0.8, 1.5) if h.randf() < 0.65 else h.randf_range(2.0, 3.6)  # parfois des géants
-	var vif := 0.35 if type in [GLACEE, MORTE, VOLCANIQUE] else 1.0
-	teintes = [[sol[5], sol[6] * 1.15]]
+func _flore(h: RandomNumberGenerator) -> void:
+	# Rangs dans Flore.
+	var arbres: Array
+	var touffes: Array
+	if vie > 0.1:
+		if t_vie < 2.0:
+			arbres = [4, 4, 11, 0]
+			touffes = [0, 4]
+		elif eau < 0.3:
+			arbres = [2, 2, 9, 11]
+			touffes = [0, 2]
+		elif t_vie > 26.0:
+			arbres = [5, 3, 8, 7, 0]
+			touffes = [1, 1, 2, 4]
+		else:
+			arbres = [0, 4, 6, 8, 9, 5, 7]
+			touffes = [0, 1, 2, 4]
+		if gravite < 9.0:
+			arbres.append_array([6, 6, 9])  # légers : ballons et parasols
+	else:
+		arbres = [1, 10] if t_moyenne < -10.0 else [10]
+		touffes = [3]
+	var arbre: int = arbres[h.randi() % arbres.size()]
+	var touffe: int = touffes[h.randi() % touffes.size()]
+	var rochers: Array = [0, 1]
+	if volcan > 0.5:
+		rochers = [2, 2, 3]
+	elif pression <= 0.0:
+		rochers = [0, 0, 3]
+	flore = [rochers[h.randi() % rochers.size()], touffe, arbre, touffes[h.randi() % touffes.size()], arbres[h.randi() % arbres.size()]]
+	var cristaux := 0.22 if mineral in ["silice", "cuivre", "manganèse"] else 0.05
+	_valeurs["parts"] = [0.14 if vie > 0.1 else 0.28, 0.12 + 0.45 * vie if vie > 0.1 else cristaux, 0.12 + 0.62 * vie * h.randf_range(0.5, 1.2) if vie > 0.1 else cristaux * 0.8]
+	densite = h.randf_range(0.9, 1.6)
+	taille_arbre = clampf(pow(Reglages.GRAVITE / gravite, 1.4) * h.randf_range(0.8, 1.6), 0.45, 4.0)
+	teintes = [[sol[5], sol[6] * 1.1]]
+	var f := _feuillage(h)
 	for i in 4:
-		var x := h.randf()
-		teintes.append([_rvb(x, h.randf_range(0.35, 0.7) * vif, h.randf_range(0.45, 0.85)),
-			_rvb(x + [0.08, 0.5, 0.33, -0.12][h.randi() % 4], h.randf_range(0.4, 0.8) * vif, h.randf_range(0.6, 0.98))])
+		if vie > 0.1:
+			var a := _rvb(f.x + h.randf_range(-0.05, 0.05), f.y * h.randf_range(0.85, 1.15), f.z * h.randf_range(0.9, 1.4))
+			# Fleurs et chapeaux : pour être vus, donc n'importe quelle couleur vive.
+			teintes.append([a, _rvb(h.randf(), h.randf_range(0.45, 0.8), h.randf_range(0.65, 0.98)) if h.randf() < 0.6 else _rvb(f.x + 0.08, f.y, f.z * 1.6)])
+		else:
+			var c: Array = MINERAUX[mineral]
+			teintes.append([_rvb(c[0] + 0.03, c[1] + 0.15, 0.6), _rvb(c[0] + h.randf_range(-0.1, 0.1), c[1], 0.95)])

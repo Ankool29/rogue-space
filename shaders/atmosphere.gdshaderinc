@@ -10,6 +10,7 @@ global uniform float tempete;    // déjà réduite selon l'altitude de la camé
 global uniform vec3 vent_dir;
 global uniform float jour_local; // au niveau du joueur
 global uniform vec3 poussiere_jour;
+global uniform float eclipse;    // part du soleil cachée, vue du joueur
 
 const float EPAISSEUR = 700.0;
 const float ECHELLE = 150.0;
@@ -21,6 +22,7 @@ struct Air {
 	vec3 couchant;
 	vec3 plein;
 	vec3 soleil;
+	float lumiere;
 };
 
 Air air_ici() {
@@ -31,6 +33,7 @@ Air air_ici() {
 	a.couchant = air_couchant;
 	a.plein = air_plein;
 	a.soleil = dir_soleil;
+	a.lumiere = 1.0 - 0.9 * eclipse;
 	return a;
 }
 
@@ -64,7 +67,7 @@ vec3 atmosphere(Air a, vec3 oeil, vec3 d, float loin, float force, int pas, out 
 		float dens = exp(-max(r - a.rayon, 0.0) / ECHELLE) * smoothstep(ra, ra - 250.0, r);
 		float s = dot(p / r, a.soleil);
 		vec3 tau = a.beta * dens * dt * force;
-		vec3 lum = mix(a.couchant, a.plein, smoothstep(0.0, 0.5, s)) * smoothstep(-0.22, 0.16, s);
+		vec3 lum = mix(a.couchant, a.plein, smoothstep(0.0, 0.5, s)) * smoothstep(-0.22, 0.16, s) * a.lumiere;
 		vec3 passe = exp(-tau);
 		somme += reste * (1.0 - passe) * lum;
 		reste *= passe;

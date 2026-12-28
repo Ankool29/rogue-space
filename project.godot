@@ -37,6 +37,18 @@ environment/defaults/default_clear_color=Color(0, 0, 0, 1)
 
 [shader_globals]
 
+eclipse={
+"type": "float",
+"value": 0.0
+}
+flash={
+"type": "float",
+"value": 0.0
+}
+aurore={
+"type": "float",
+"value": 0.0
+}
 centre_planete={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
