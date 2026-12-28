@@ -20,7 +20,7 @@ var _t := 0.0
 func _init() -> void:
 	_materiau.shader = load("res://shaders/vaisseau.gdshader")
 	add_child(_corps)
-	var st := _debut()
+	var st := Maille.debut()
 	# Coque : sections (z, demi-largeur, haut, bas), du nez à la queue.
 	var s := [[-4.6, 0.12, -0.05, -0.25], [-3.2, 0.62, 0.28, -0.45], [-1.2, 1.05, 0.62, -0.62],
 		[1.2, 1.15, 0.72, -0.66], [3.0, 0.85, 0.55, -0.5]]
@@ -32,27 +32,27 @@ func _init() -> void:
 	var v := [Vector3(0, 0.36, -3.1), Vector3(-0.5, 0.42, -2.0), Vector3(0.5, 0.42, -2.0),
 		Vector3(0, 1.0, -1.7), Vector3(-0.55, 0.66, -0.7), Vector3(0.55, 0.66, -0.7)]
 	for f: Array in [[0, 1, 3], [0, 3, 2], [1, 4, 3], [2, 3, 5], [3, 4, 5]]:
-		_tri(st, v[f[0]], v[f[1]], v[f[2]], VERRE, Vector3(0, 0.3, -1.6))
+		Maille.tri(st, v[f[0]], v[f[1]], v[f[2]], VERRE, Vector3(0, 0.3, -1.6))
 	for c: float in [-1.0, 1.0]:
 		# Aile, dérive et moteur
-		_plaque(st, [Vector3(c * 0.95, 0.05, -0.8), Vector3(c * 4.1, -0.35, 1.9),
+		Maille.plaque(st, [Vector3(c * 0.95, 0.05, -0.8), Vector3(c * 4.1, -0.35, 1.9),
 			Vector3(c * 4.1, -0.35, 2.9), Vector3(c * 0.95, 0.05, 2.5)], 0.13, CREME)
-		_plaque(st, [Vector3(c * 3.45, -0.17, 1.35), Vector3(c * 4.14, -0.35, 1.93),
+		Maille.plaque(st, [Vector3(c * 3.45, -0.17, 1.35), Vector3(c * 4.14, -0.35, 1.93),
 			Vector3(c * 4.14, -0.35, 2.94), Vector3(c * 3.45, -0.17, 2.72)], 0.18, ORANGE)
-		_boite(st, Vector3(c * 1.55, 0.12, 2.2), Vector3(0.45, 0.42, 1.35), SOMBRE)
-		_boite(st, Vector3(c * 1.55, 0.12, 0.8), Vector3(0.36, 0.33, 0.2), ORANGE)
-		_boite(st, Vector3(c * 1.55, 0.12, 3.58), Vector3(0.3, 0.28, 0.06), LUEUR)
-	_plaque_v(st, [Vector3(0, 0.6, 1.1), Vector3(0, 1.75, 2.6), Vector3(0, 1.75, 3.2), Vector3(0, 0.5, 2.9)], 0.1, ORANGE)
-	_corps.add_child(_maille(st))
+		Maille.boite(st, Vector3(c * 1.55, 0.12, 2.2), Vector3(0.45, 0.42, 1.35), SOMBRE)
+		Maille.boite(st, Vector3(c * 1.55, 0.12, 0.8), Vector3(0.36, 0.33, 0.2), ORANGE)
+		Maille.boite(st, Vector3(c * 1.55, 0.12, 3.58), Vector3(0.3, 0.28, 0.06), LUEUR)
+	Maille.plaque_v(st, [Vector3(0, 0.6, 1.1), Vector3(0, 1.75, 2.6), Vector3(0, 1.75, 3.2), Vector3(0, 0.5, 2.9)], 0.1, ORANGE)
+	_corps.add_child(Maille.maille(st, _materiau))
 	# Pieds
 	for c: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
-		st = _debut()
-		_boite(st, Vector3(0, -0.75, 0), Vector3(0.09, 0.72, 0.09), SOMBRE)
-		_boite(st, Vector3(0, -1.46, 0), Vector3(0.32, 0.07, 0.32), ORANGE)
+		st = Maille.debut()
+		Maille.boite(st, Vector3(0, -0.75, 0), Vector3(0.09, 0.72, 0.09), SOMBRE)
+		Maille.boite(st, Vector3(0, -1.46, 0), Vector3(0.32, 0.07, 0.32), ORANGE)
 		var pied := Node3D.new()
 		var lat := Reglages.PIEDS.x if c.y > 0 else 0.8
 		pied.position = Vector3(c.x * minf(lat, 1.9), -0.37, c.y * (2.0 if c.y > 0 else 2.4))
-		pied.add_child(_maille(st))
+		pied.add_child(Maille.maille(st, _materiau))
 		_corps.add_child(pied)
 		_pieds.append(pied)
 	# Flammes
@@ -107,40 +107,7 @@ func montrer(vol: Vol, jour: float, dt: float) -> void:
 	_phare.visible = jour < 0.35 and vol.alt_sol < 160.0
 
 
-# --- Construction de la maille ---
-
-func _debut() -> SurfaceTool:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	return st
-
-
-func _maille(st: SurfaceTool) -> MeshInstance3D:
-	var m := MeshInstance3D.new()
-	m.mesh = st.commit()
-	m.material_override = _materiau
-	return m
-
-
-## Triangle orienté pour tourner le dos au point « dedans ».
-func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, col: Color, dedans: Vector3) -> void:
-	var n := (b - a).cross(c - a).normalized()
-	if n.dot(a - dedans) < 0.0:
-		n = -n
-	else:
-		var x := b
-		b = c
-		c = x
-	for p: Vector3 in [a, b, c]:
-		st.set_color(col)
-		st.set_normal(n)
-		st.add_vertex(p)
-
-
-func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color, dedans: Vector3) -> void:
-	_tri(st, a, b, c, col, dedans)
-	_tri(st, a, c, d, col, dedans)
-
+# --- Coque ---
 
 func _anneau(s: Array) -> Array[Vector3]:
 	var z: float = s[0]
@@ -158,33 +125,11 @@ func _troncon(st: SurfaceTool, s0: Array, s1: Array) -> void:
 	var dedans := Vector3(0, (s0[2] + s0[3] + s1[2] + s1[3]) * 0.25, (s0[0] + s1[0]) * 0.5)
 	for i in 6:
 		var j := (i + 1) % 6
-		_quad(st, a[i], a[j], b[j], b[i], SOMBRE if i in [2, 3, 4] else CREME, dedans)
+		Maille.quad(st, a[i], a[j], b[j], b[i], SOMBRE if i in [2, 3, 4] else CREME, dedans)
 
 
 func _bouchon(st: SurfaceTool, s: Array, col: Color, nez: bool) -> void:
 	var a := _anneau(s)
 	var dedans := Vector3(0, 0, s[0] + (1.0 if nez else -1.0))
 	for i in range(1, 5):
-		_tri(st, a[0], a[i], a[i + 1], col, dedans)
-
-
-func _prisme(st: SurfaceTool, p: Array, e: Vector3, col: Color) -> void:
-	var dedans: Vector3 = (p[0] + p[1] + p[2] + p[3]) * 0.25
-	_quad(st, p[0] + e, p[1] + e, p[2] + e, p[3] + e, col, dedans)
-	_quad(st, p[0] - e, p[1] - e, p[2] - e, p[3] - e, col, dedans)
-	for i in 4:
-		var j := (i + 1) % 4
-		_quad(st, p[i] - e, p[j] - e, p[j] + e, p[i] + e, col, dedans)
-
-
-func _plaque(st: SurfaceTool, p: Array, ep: float, col: Color) -> void:
-	_prisme(st, p, Vector3(0, ep * 0.5, 0), col)
-
-
-func _plaque_v(st: SurfaceTool, p: Array, ep: float, col: Color) -> void:
-	_prisme(st, p, Vector3(ep * 0.5, 0, 0), col)
-
-
-func _boite(st: SurfaceTool, c: Vector3, d: Vector3, col: Color) -> void:
-	_prisme(st, [c + Vector3(-d.x, 0, -d.z), c + Vector3(d.x, 0, -d.z),
-		c + Vector3(d.x, 0, d.z), c + Vector3(-d.x, 0, d.z)], Vector3(0, d.y, 0), col)
+		Maille.tri(st, a[0], a[i], a[i + 1], col, dedans)

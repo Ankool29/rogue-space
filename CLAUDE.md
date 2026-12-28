@@ -13,8 +13,11 @@ Godot **4.8-stable**, rendu Mobile, GDScript. Le joueur développe et teste uniq
 - `scripts/reglages.gd` : toutes les valeurs de jeu.
 - `scripts/sim/relief.gd` : forme de la planète depuis une graine, tableaux des morceaux, sol de contact.
 - `scripts/sim/vol.gd` : pilotage, gravité, contact au sol. Aucun affichage, coordonnées de planète.
+- `scripts/sim/marche.gd` : astronaute à pied (marche, saut, glissade, obstacles).
+- `scripts/sim/semis.gd` : emplacements du décor, tuile par tuile, depuis la graine.
 - `scripts/rendu/planete.gd` : choix, calcul en arrière-plan et affichage des morceaux.
 - `scripts/rendu/vaisseau.gd` : maille du vaisseau, train, flammes, phare.
+- `scripts/rendu/astronaute.gd`, `decor.gd`, `maille.gd` : astronaute animé, rochers et plantes (MultiMesh), formes à facettes.
 - `scripts/interface/tableau.gd` : commandes tactiles et instruments, tout en `_draw`.
 - `scripts/main.gd` : assemblage, caméra, recentrage du monde, finesse automatique.
 - `shaders/atmosphere.gdshaderinc` : air commun au ciel et au relief. RAYON y est recopié : le changer aussi dans `reglages.gd`.
@@ -23,9 +26,11 @@ Godot **4.8-stable**, rendu Mobile, GDScript. Le joueur développe et teste uniq
 - Affichage recentré sur le vaisseau (`origine`) ; ne jamais supposer que la planète est en (0, 0, 0).
 - Raccords : chaque sommet glisse vers la place du morceau parent (CUSTOM0). `PORTEE`, `CELLULES` et les seuils 0.86 / 0.995 du shader vont ensemble ; `verif.gd` mesure les trous.
 - `Relief` est lu par plusieurs fils : ne rien y modifier après `_init`.
+- MultiMesh : ne jamais changer `instance_count` en jeu (40 à 60 ms de blocage), utiliser `visible_instance_count`.
 
 ## Vérifier
 - `timeout 180 godot --headless --import --path . < /dev/null`
 - `timeout 300 godot --headless --path . -s res://tools/verif.gd < /dev/null` doit finir par `RESULTAT echecs=0`
 - Images : `tools/planche.sh sortie.png`
+- Une étape = une branche `claude/etape-N` et une pull request, qui publie un APK d'essai : https://github.com/Ankool29/rogue-space/releases/download/essai/rogue-space.apk
 - Chaque push sur `main` vérifie puis publie l'APK : https://github.com/Ankool29/rogue-space/releases/download/latest/rogue-space.apk

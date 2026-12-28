@@ -72,3 +72,11 @@ jobs:
         run: |
           gh release delete latest --yes --cleanup-tag || true
           gh release create latest build/rogue-space.apk --target "$GITHUB_SHA" --title "Dernière version (${GITHUB_SHA::7})" --notes "APK de test pour Android (arm64)."
+      # Étape en cours : APK d'essai, sans toucher à la version principale.
+      - name: Publier l'essai
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete essai --yes --cleanup-tag || true
+          gh release create essai build/rogue-space.apk --prerelease --target "${{ github.event.pull_request.head.sha }}" --title "Essai : ${{ github.head_ref }}" --notes "APK d'essai de l'étape en cours."

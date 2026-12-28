@@ -14,13 +14,14 @@ func ok(cond: bool, nom: String) -> void:
 
 
 func _initialize() -> void:
-	for f in ["main", "reglages", "sim/relief", "sim/vol", "rendu/planete", "rendu/vaisseau", "interface/tableau"]:
+	for f in ["main", "reglages", "sim/relief", "sim/vol", "sim/marche", "sim/semis", "rendu/maille", "rendu/astronaute", "rendu/decor", "rendu/planete", "rendu/vaisseau", "interface/tableau"]:
 		var s: GDScript = load("res://scripts/%s.gd" % f)
 		ok(s != null and s.can_instantiate(), "script " + f)
 	var relief := Relief.new(Reglages.GRAINE)
 	_planete(relief)
 	_raccords(relief)
 	_robot(relief)
+	_pieton(relief)
 	print("RESULTAT echecs=%d" % echecs)
 	quit(1 if echecs else 0)
 
@@ -224,3 +225,87 @@ func _robot(r: Relief) -> void:
 		w.manche.y = clampf((0.98 + w.base.z.dot(w.pos.normalized())) * 3.0, -1, 1)
 		w.pas(dt)
 	ok(w.alt < Reglages.LIMITE_ALT + 500.0, "limite de zone (%.0f m)" % w.alt)
+
+
+func _pieton(r: Relief) -> void:
+	var dt := 1.0 / 60.0
+	var v := Vol.new(r, r.zone_plate(Reglages.DEPART))
+	var m := Marche.new(r, v)
+	m.sortir()
+	var vide := PackedVector4Array()
+	ok(m.peut_monter(), "à côté du vaisseau en sortant")
+	# Marcher droit dans le vaisseau : on doit rester dehors
+	m.avant = Marche._plat(v.pos - m.pos, m.pos.normalized())
+	m.manche = Vector2(0, 1)
+	for i in 200:
+		m.pas(dt, vide)
+		var p := v.base.inverse() * (m.pos - v.pos)
+		if Vector2(p.x / 2.3, p.z / 4.9).length() < 0.95:
+			ok(false, "traverse le vaisseau")
+			break
+	# Saut
+	m.sortir()
+	m.saut = true
+	var sommet := 0.0
+	var duree := 0.0
+	var base := m.pos.length()
+	for i in 240:
+		m.pas(dt, vide)
+		sommet = maxf(sommet, m.pos.length() - base)
+		if m.au_sol:
+			break
+		duree += dt
+	ok(m.au_sol and sommet > 1.0 and sommet < 2.5, "saut de %.1f m en %.1f s" % [sommet, duree])
+	# Obstacle devant : on le contourne ou on s'arrête, sans entrer dedans
+	m.sortir()
+	m.avant = -v.base.x
+	var o := m.pos + m.avant * 8.0
+	var obst := PackedVector4Array([Vector4(o.x, o.y, o.z, 1.5)])
+	m.manche = Vector2(0, 1)
+	var pres := INF
+	for i in 240:
+		m.pas(dt, obst)
+		pres = minf(pres, m.pos.distance_to(o))
+	ok(pres > 1.5, "un rocher arrête le joueur (%.2f m)" % pres)
+	# Longue course : jamais sous le sol, vitesse correcte
+	m.sortir()
+	m.avant = -v.base.x
+	var depart := m.pos
+	var sous := 0.0
+	var glissades := 0
+	for i in 60 * 90:
+		m.manche = Vector2(0, 1)
+		m.pas(dt, vide)
+		sous = minf(sous, m.pos.length() - Reglages.RAYON - r.hauteur_sol(m.pos.normalized()))
+		if m.glisse:
+			glissades += 1
+	ok(sous > -0.01 and m.pos.is_finite(), "course de 90 s, %.0f m plus loin, %d %% en glissade" % [m.pos.distance_to(depart), glissades * 100 / 5400])
+	# Pente raide : on glisse vers le bas sans rien toucher
+	var raide := Vector3.ZERO
+	for i in 40000:
+		var y := 1.0 - 2.0 * (i + 0.5) / 40000
+		var d := Vector3(cos(i * 2.399963) * sqrt(1 - y * y), y, sin(i * 2.399963) * sqrt(1 - y * y))
+		m.pos = d * (Reglages.RAYON + r.hauteur_sol(d))
+		m.avant = Marche._plat(Vector3(0.3, 0.8, 0.5), d)
+		if m._normale(d, m.avant, m.avant.cross(d)).angle_to(d) > Reglages.PENTE_GLISSE + 0.1:
+			raide = d
+			break
+	m.vit = Vector3.ZERO
+	m.au_sol = true
+	m.manche = Vector2.ZERO
+	var h0 := m.pos.length()
+	for i in 90:
+		m.pas(dt, vide)
+	ok(raide != Vector3.ZERO and m.pos.length() < h0 - 1.0, "glisse sur une pente raide (%.1f m plus bas)" % (h0 - m.pos.length()))
+	# Décor
+	var d0 := v.pos.normalized()
+	var t := Time.get_ticks_usec()
+	var cles := Semis.autour(d0, Reglages.DECOR_PORTEE)
+	var t1 := Time.get_ticks_usec()
+	var total := 0
+	for k: Vector3i in cles:
+		for b: PackedFloat32Array in Semis.tuile(r, k).tampons:
+			total += b.size() / 16
+	print("décor : %d objets sur %d tuiles, choix %.1f ms, calcul %.1f ms" % [total, cles.size(), (t1 - t) / 1000.0, (Time.get_ticks_usec() - t1) / 1000.0])
+	ok(total > 500, "décor présent")
+	ok(Semis.tuile(r, Semis.cle(d0)).tampons == Semis.tuile(r, Semis.cle(d0)).tampons, "décor identique pour une même graine")

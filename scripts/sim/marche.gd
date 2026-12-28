@@ -1,0 +1,127 @@
+class_name Marche
+extends RefCounted
+## Simulation de l'astronaute à pied, en coordonnées de la planète. Aucun affichage ici.
+
+const R := Reglages.RAYON
+const RAYON_CORPS := 0.35
+
+var relief: Relief
+var vol: Vol
+var pos := Vector3.ZERO  # sous les pieds
+var vit := Vector3.ZERO
+var avant := Vector3.FORWARD  # direction du regard, à l'horizontale
+var corps := Vector3.FORWARD  # direction du corps
+var hausse := -0.12  # regard vers le haut ou le bas
+var manche := Vector2.ZERO
+var saut := false
+var au_sol := true
+var glisse := false
+
+
+func _init(r: Relief, v: Vol) -> void:
+	relief = r
+	vol = v
+
+
+## Place l'astronaute devant le vaisseau posé, un peu à gauche.
+func sortir() -> void:
+	var d := (vol.pos - vol.base.x * 2.6 - vol.base.z * 6.2).normalized()
+	pos = d * (R + relief.hauteur_sol(d))
+	vit = Vector3.ZERO
+	avant = _plat(-vol.base.z, d)
+	corps = avant
+	hausse = -0.12
+	manche = Vector2.ZERO
+	saut = false
+	au_sol = true
+	glisse = false
+
+
+func peut_monter() -> bool:
+	return pos.distance_to(vol.pos) < Reglages.PORTEE_MONTER
+
+
+func regarder(d: Vector2) -> void:
+	avant = avant.rotated(pos.normalized(), -d.x)
+	hausse = clampf(hausse - d.y, -1.1, 0.7)
+
+
+static func _plat(v: Vector3, haut: Vector3) -> Vector3:
+	return (v - haut * v.dot(haut)).normalized()
+
+
+## Obstacles : Vector4(x, y, z, rayon), en coordonnées de planète.
+func pas(dt: float, obstacles: PackedVector4Array) -> void:
+	var haut := pos.normalized()
+	avant = _plat(avant, haut)
+	corps = _plat(corps, haut)
+	var droite := avant.cross(haut)
+	var force := minf(manche.length(), 1.0)
+	var allure := Reglages.VIT_MARCHE * minf(force / 0.7, 1.0)
+	if force > 0.7:
+		allure = lerpf(Reglages.VIT_MARCHE, Reglages.VIT_COURSE, (force - 0.7) / 0.3)
+	var voulu := (avant * manche.y + droite * manche.x).normalized() * allure
+	var vv := vit.dot(haut)
+	var vh := vit - haut * vv
+	var n := _normale(haut, avant, droite)
+	glisse = au_sol and n.angle_to(haut) > Reglages.PENTE_GLISSE
+	if glisse:
+		var bas := _plat(n, haut)
+		vh = vh.lerp(bas * Reglages.VIT_GLISSE + voulu * 0.25, 1.0 - exp(-3.0 * dt))
+	else:
+		vh = vh.lerp(voulu, 1.0 - exp((-11.0 if au_sol else -1.5) * dt))
+	if au_sol:
+		vv = 0.0
+		if saut and not glisse:
+			vv = Reglages.VIT_SAUT
+			au_sol = false
+	else:
+		vv -= Reglages.GRAVITE_PIED * dt
+	saut = false
+	pos += (vh + haut * vv) * dt
+	_ecarter(obstacles)
+	var d := pos.normalized()
+	var sol := R + relief.hauteur_sol(d)
+	var dessus := pos.length() - sol
+	if dessus <= 0.0 or (au_sol and dessus < 0.35):
+		pos = d * sol
+		au_sol = true
+		vv = 0.0
+	else:
+		au_sol = false
+	vit = vh + haut * vv
+	if vh.length() > 0.4:
+		var cible := vh.normalized()
+		var angle := corps.signed_angle_to(cible, haut)
+		corps = corps.rotated(haut, angle * (1.0 - exp(-10.0 * dt)))
+
+
+func _normale(haut: Vector3, a: Vector3, b: Vector3) -> Vector3:
+	var t := PackedVector3Array()
+	for v: Vector3 in [a, b - a * 0.5, -b - a * 0.5]:
+		var d := (pos + v * 0.7).normalized()
+		t.append(d * (R + relief.hauteur_sol(d)))
+	var n := (t[1] - t[0]).cross(t[2] - t[0]).normalized()
+	return n if n.dot(haut) > 0.0 else -n
+
+
+## Repousse hors du décor et du vaisseau.
+func _ecarter(obstacles: PackedVector4Array) -> void:
+	var haut := pos.normalized()
+	for o in obstacles:
+		var e := pos - Vector3(o.x, o.y, o.z)
+		var h := e.dot(haut)
+		if absf(h) > o.w + 1.0 or h > o.w * 0.8:
+			continue
+		e -= haut * h
+		var l := e.length()
+		var mini := o.w + RAYON_CORPS
+		if l < mini:
+			pos += (e / l if l > 0.001 else avant) * (mini - l)
+	var p := vol.base.inverse() * (pos - vol.pos)
+	if absf(p.y) < 3.5:
+		var q := Vector2(p.x / 2.3, p.z / 4.9)
+		var l := q.length()
+		if l < 1.0 and l > 0.001:
+			q /= l
+			pos = vol.pos + vol.base * Vector3(q.x * 2.3, p.y, q.y * 4.9)

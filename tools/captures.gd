@@ -15,6 +15,8 @@ func _ready() -> void:
 	await vue("5_couchant", func(v: Vol) -> void: placer(v, Vector3(-0.8, 0.45, 0.45), 90.0, false, 0.05))
 	await vue("6_nuit", func(v: Vol) -> void: placer(v, -Reglages.SOLEIL, 18.0, true, 0.0))
 	await vol_continu()
+	await a_pied()
+	await doigts()
 	get_tree().quit()
 
 
@@ -56,6 +58,7 @@ func vol_continu() -> void:
 	var v: Vol = jeu.vol
 	v.gaz = 1.0
 	var pire := 0.0
+	var couts: Array[float] = []
 	var origines := 0
 	var avant: Vector3 = jeu.origine
 	for i in 3000:
@@ -67,14 +70,107 @@ func vol_continu() -> void:
 			v.manche.y = clampf((veut + v.base.z.dot(v.pos.normalized())) * 3.0, -1, 1)
 		var t := Time.get_ticks_usec()
 		jeu._process(1.0 / 60.0)
-		pire = maxf(pire, (Time.get_ticks_usec() - t) / 1000.0)
+		var cout := (Time.get_ticks_usec() - t) / 1000.0
+		if i > 5:
+			couts.append(cout)
+		pire = maxf(pire, cout)
 		if jeu.origine != avant:
 			avant = jeu.origine
 			origines += 1
 		OS.delay_msec(4)
 		await get_tree().process_frame
+	couts.sort()
+	print("image : médiane %.1f ms, 99 %% sous %.1f ms, pire %.1f ms" % [couts[couts.size() / 2], couts[int(couts.size() * 0.99)], couts[-1]])
 	print("vol continu : %d recentrages, image la plus lente %.1f ms (processeur), morceaux=%d, enfants=%d" % [origines, pire, jeu.planete.nb_affiches, jeu.planete.get_child_count()])
 	RenderingServer.render_loop_enabled = true
 	for i in 3:
 		await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("res://captures/7_apres_vol.png")
+
+
+func a_pied() -> void:
+	for cas: Array in [["8_sortie", Reglages.DEPART, 0.0, 0], ["9_course", Reglages.DEPART, 2.2, 420], ["a_nuit", -Reglages.SOLEIL + Vector3(0.2, 0.3, 0), 1.0, 120]]:
+		jeu.vol = Vol.new(jeu.relief, jeu.relief.zone_plate(cas[1]))
+		jeu.marche.vol = jeu.vol
+		jeu.tableau.vol = jeu.vol
+		jeu.a_pied = false
+		jeu._recentrer(true)
+		jeu._changer(true)
+		jeu.marche.regarder(Vector2(cas[2], 0))
+		jeu.decor._dernier = Vector3.ZERO
+		for i in 120 + int(cas[3]):
+			jeu.marche.manche = Vector2(0, 1) if i > 120 else Vector2.ZERO
+			jeu._process(1.0 / 60.0)
+			if i % 6 == 0:
+				await get_tree().create_timer(0.02).timeout
+		for i in 3:
+			await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("res://captures/%s.png" % cas[0])
+		print(cas[0], " morceaux=", jeu.planete.nb_affiches, " décor=", jeu.decor.nombre())
+
+
+func toucher(doigt: int, p: Vector2, appui: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = doigt
+	e.position = p
+	e.pressed = appui
+	Input.parse_input_event(e)
+	await avancer(2)
+
+
+func glisser(doigt: int, p: Vector2, d: Vector2) -> void:
+	var e := InputEventScreenDrag.new()
+	e.index = doigt
+	e.position = p + d
+	e.relative = d
+	Input.parse_input_event(e)
+	await avancer(2)
+
+
+func avancer(n: int) -> void:
+	for i in n:
+		jeu._process(1.0 / 60.0)
+		await get_tree().process_frame
+
+
+## Parcours complet avec les boutons : sortir, courir en regardant, sauter, remonter, décoller.
+func doigts() -> void:
+	RenderingServer.render_loop_enabled = false
+	jeu.vol = Vol.new(jeu.relief, jeu._depart)
+	jeu.marche.vol = jeu.vol
+	jeu.tableau.vol = jeu.vol
+	jeu.a_pied = false
+	jeu.tableau.a_pied = false
+	jeu._recentrer(true)
+	var t: Tableau = jeu.tableau
+	var r := []
+	await toucher(0, t._bouton_train(), true)
+	await toucher(0, t._bouton_train(), false)
+	r.append(["sortir", jeu.a_pied])
+	var p := Vector2(120, 1000)
+	var debut: Vector3 = jeu.marche.pos
+	await toucher(0, p, true)
+	await glisser(0, p, Vector2(0, -80))
+	var cap: Vector3 = jeu.marche.avant
+	await toucher(1, Vector2(420, 500), true)
+	await glisser(1, Vector2(420, 500), Vector2(60, 0))
+	r.append(["regarder en courant", jeu.marche.avant.angle_to(cap) > 0.3])
+	await avancer(60)
+	r.append(["courir", jeu.marche.pos.distance_to(debut) > 4.0])
+	await toucher(2, t._bouton_saut(), true)
+	r.append(["sauter", not jeu.marche.au_sol])
+	for i in 3:
+		await toucher(i, p, false)
+	r.append(["s'arrêter", jeu.marche.manche == Vector2.ZERO])
+	jeu.marche.sortir()
+	await avancer(2)
+	await toucher(0, t._bouton_train(), true)
+	await toucher(0, t._bouton_train(), false)
+	r.append(["monter", not jeu.a_pied and not jeu.astronaute.visible])
+	var z := t._zone_gaz()
+	await toucher(0, Vector2(z.get_center().x, z.end.y), true)
+	await glisser(0, Vector2(z.get_center().x, z.end.y), Vector2(0, -z.size.y))
+	await avancer(120)
+	r.append(["redécoller", not jeu.vol.pose and jeu.vol.alt_sol > 5.0])
+	for x: Array in r:
+		print("doigts : ", "ok     " if x[1] else "ÉCHEC  ", x[0])

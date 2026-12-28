@@ -2,6 +2,9 @@ class_name Tableau
 extends Control
 ## Commandes tactiles et instruments, tout dessiné ici : rien d'autre à l'écran.
 
+signal sortir
+signal monter
+
 const FOND := Color(0.03, 0.04, 0.09, 0.38)
 const TRAIT := Color(1, 1, 1, 0.75)
 const DOUX := Color(1, 1, 1, 0.32)
@@ -10,13 +13,20 @@ const VERT := Color(0.50, 0.95, 0.72)
 const ROUGE := Color(1.0, 0.38, 0.32)
 const RAYON_MANCHE := 62.0
 const HAUT_GAZ := 220.0
+const SENSIBILITE := 0.0062  # radians par point glissé
 
 var vol: Vol
-var balise_ecran := Vector2.ZERO  # position à l'écran du point de départ
+var marche: Marche
+var a_pied := false:
+	set(v):
+		a_pied = v
+		_lacher()
+var balise_ecran := Vector2.ZERO  # position à l'écran du but
 var balise_devant := false
 var balise_distance := 0.0
 var _doigt_manche := -1
 var _doigt_gaz := -1
+var _doigt_regard := -1
 var _centre := Vector2.ZERO
 var _message := ""
 var _couleur := VERT
@@ -48,6 +58,25 @@ func _bouton_train() -> Vector2:
 	return Vector2(size.x - 59, _zone_gaz().position.y - 62)
 
 
+func _bouton_saut() -> Vector2:
+	return Vector2(size.x - 72, size.y - 140)
+
+
+func _lacher() -> void:
+	_doigt_manche = -1
+	_doigt_gaz = -1
+	_doigt_regard = -1
+	vol.manche = Vector2.ZERO
+	marche.manche = Vector2.ZERO
+
+
+func _diriger(v: Vector2) -> void:
+	if a_pied:
+		marche.manche = v
+	else:
+		vol.manche = v
+
+
 func _input(e: InputEvent) -> void:
 	if vol == null:
 		return
@@ -56,13 +85,17 @@ func _input(e: InputEvent) -> void:
 		if not e.pressed:
 			if e.index == _doigt_manche:
 				_doigt_manche = -1
-				vol.manche = Vector2.ZERO
+				_diriger(Vector2.ZERO)
 			elif e.index == _doigt_gaz:
 				_doigt_gaz = -1
+			elif e.index == _doigt_regard:
+				_doigt_regard = -1
 			return
-		if p.distance_to(_bouton_train()) < 40.0:
+		if a_pied:
+			_toucher_a_pied(e.index, p)
+		elif p.distance_to(_bouton_train()) < 40.0:
 			if vol.pose:
-				annoncer("Décolle d'abord : monte la poussée", TRAIT)
+				sortir.emit()
 			else:
 				vol.basculer_train()
 				annoncer("Mode atterrissage" if vol.train else "Mode vol", TRAIT, 1.5)
@@ -77,9 +110,23 @@ func _input(e: InputEvent) -> void:
 		if e.index == _doigt_manche:
 			var d := ((p - _centre) / RAYON_MANCHE).limit_length(1.0)
 			d *= d.length()  # plus fin près du centre
-			vol.manche = Vector2(d.x, -d.y)
+			_diriger(Vector2(d.x, -d.y))
 		elif e.index == _doigt_gaz:
 			_regler_gaz(p)
+		elif e.index == _doigt_regard:
+			marche.regarder(e.relative * SENSIBILITE)
+
+
+func _toucher_a_pied(doigt: int, p: Vector2) -> void:
+	if p.distance_to(_bouton_saut()) < 48.0:
+		marche.saut = true
+	elif marche.peut_monter() and p.distance_to(_bouton_train()) < 44.0:
+		monter.emit()
+	elif p.x < size.x * 0.5 and p.y > size.y * 0.45 and _doigt_manche < 0:
+		_doigt_manche = doigt
+		_centre = p
+	elif _doigt_regard < 0:
+		_doigt_regard = doigt
 
 
 func _regler_gaz(p: Vector2) -> void:
@@ -98,12 +145,23 @@ func _process(dt: float) -> void:
 func _draw() -> void:
 	if vol == null:
 		return
-	_instruments()
 	_manche()
-	_gaz()
-	_train()
 	_balise()
-	if vol.aide:
+	_texte(Vector2(size.x - 34, 138), "%d ips" % Engine.get_frames_per_second(), 11, DOUX)
+	if a_pied:
+		_saut()
+		if marche.peut_monter():
+			_passage("monter", -1.0)
+	else:
+		_instruments()
+		_gaz()
+		if vol.pose:
+			_passage("sortir", 1.0)
+		else:
+			_train()
+	if a_pied:
+		pass
+	elif vol.aide:
 		_texte(Vector2(size.x * 0.5, 178), "Sol trop proche", 18, ROUGE)
 	elif vol.alt > Reglages.LIMITE_ALT:
 		_texte(Vector2(size.x * 0.5, 178), "Limite de la zone", 18, ORANGE)
@@ -111,7 +169,7 @@ func _draw() -> void:
 		var c := _couleur
 		c.a = clampf((_fin - _t) * 2.0, 0.0, 1.0)
 		_texte(Vector2(size.x * 0.5, size.y * 0.27), _message, 24, c)
-	elif vol.pose:
+	elif vol.pose and not a_pied:
 		_texte(Vector2(size.x * 0.5, size.y * 0.27), "Monte la poussée pour décoller", 19, TRAIT)
 
 
@@ -137,7 +195,6 @@ func _instruments() -> void:
 		var cx := x0 + l * (i + 0.5)
 		_texte(Vector2(cx, 92), cases[i][1], 20, cases[i][2])
 		_texte(Vector2(cx, 111), cases[i][0], 12, Color(1, 1, 1, 0.65))
-	_texte(Vector2(size.x - 34, 138), "%d ips" % Engine.get_frames_per_second(), 11, DOUX)
 
 
 func _boite() -> StyleBoxFlat:
@@ -160,7 +217,8 @@ func _manche() -> void:
 		var n := d.orthogonal() * 5.0
 		var p := c + d * (RAYON_MANCHE - 12.0)
 		draw_polyline([p - n, p + d * 5.0, p + n], DOUX, 1.8, true)
-	var m := Vector2(vol.manche.x, -vol.manche.y)
+	var ordre := marche.manche if a_pied else vol.manche
+	var m := Vector2(ordre.x, -ordre.y)
 	if m.length() > 0.001:
 		m = m.normalized() * sqrt(m.length())
 	draw_circle(c + m * RAYON_MANCHE * 0.7, 21, Color(1, 1, 1, 0.5 if _doigt_manche >= 0 else 0.25))
@@ -211,8 +269,40 @@ func _train() -> void:
 	_texte(c + Vector2(0, 40), "train", 12, Color(1, 1, 1, 0.65))
 
 
+func _rond(c: Vector2, rayon: float, col: Color, nom: String) -> void:
+	draw_circle(c, rayon, FOND)
+	draw_arc(c, rayon, 0, TAU, 40, Color(col, 0.6), 1.5, true)
+	_texte(c + Vector2(0, rayon + 15), nom, 12, Color(1, 1, 1, 0.65))
+
+
+func _bonhomme(c: Vector2, col: Color) -> void:
+	draw_circle(c + Vector2(0, -9), 3.2, col)
+	draw_line(c + Vector2(0, -5), c + Vector2(0, 3), col, 2.0, true)
+	draw_polyline([c + Vector2(-5, 1), c + Vector2(0, -3), c + Vector2(5, 1)], col, 2.0, true)
+	draw_polyline([c + Vector2(-4, 10), c + Vector2(0, 3), c + Vector2(4, 10)], col, 2.0, true)
+
+
+## Icône : un astronaute, une flèche, le vaisseau. sens = 1 pour sortir, -1 pour monter.
+func _passage(nom: String, sens: float) -> void:
+	var c := _bouton_train()
+	_rond(c, 25, VERT, nom)
+	_bonhomme(c + Vector2(-10, 0), VERT)
+	var v := c + Vector2(11, 0)
+	draw_polyline([v + Vector2(-7, 5), v + Vector2(0, -8), v + Vector2(7, 5), v + Vector2(-7, 5)], VERT, 2.0, true)
+	var f := c + Vector2(0, 15)
+	draw_line(f + Vector2(-6, 0), f + Vector2(6, 0), VERT, 1.8, true)
+	draw_polyline([f + Vector2(-2 * sens, -4), f + Vector2(-6 * sens, 0), f + Vector2(-2 * sens, 4)], VERT, 1.8, true)
+
+
+func _saut() -> void:
+	var c := _bouton_saut()
+	_rond(c, 31, TRAIT, "saut")
+	_bonhomme(c + Vector2(0, -3), TRAIT)
+	draw_polyline([c + Vector2(-7, 18), c + Vector2(0, 13), c + Vector2(7, 18)], TRAIT, 2.0, true)
+
+
 func _balise() -> void:
-	if vol.pose and balise_distance < 30.0:
+	if (vol.pose and balise_distance < 30.0 and not a_pied) or (a_pied and balise_distance < 12.0):
 		return
 	var zone := Rect2(28, 150, size.x - 56, size.y - 560)
 	var p := balise_ecran
@@ -232,4 +322,4 @@ func _balise() -> void:
 	else:
 		draw_polyline([p + Vector2(0, -8), p + Vector2(8, 0), p + Vector2(0, 8), p + Vector2(-8, 0), p + Vector2(0, -8)], ORANGE, 2.0, true)
 	var tp := Vector2(clampf(p.x, 60, size.x - 60), p.y + 26)
-	_texte(tp, "départ " + _distance(balise_distance), 12, ORANGE)
+	_texte(tp, ("vaisseau " if a_pied else "départ ") + _distance(balise_distance), 12, ORANGE)

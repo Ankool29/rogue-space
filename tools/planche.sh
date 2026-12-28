@@ -1,7 +1,7 @@
 #!/bin/sh
 # Captures d'écran réunies en une seule image : tools/planche.sh sortie.png
 cd "$(dirname "$0")/.." || exit 1
-timeout 280 xvfb-run -a -s "-screen 0 540x1170x24" godot --path . --resolution 540x1170 res://tools/captures.tscn --audio-driver Dummy </dev/null 2>&1 | grep -E "ERROR|morceaux|:[0-9]+\)" | head -20
+timeout 280 xvfb-run -a -s "-screen 0 540x1170x24" godot --path . --resolution 540x1170 res://tools/captures.tscn --audio-driver Dummy </dev/null 2>&1 | grep -E "ERROR|morceaux|image|doigts|:[0-9]+\)" | head -20
 python3 -c "
 from PIL import Image;import glob,sys
 f=sorted(glob.glob('captures/*.png'))
