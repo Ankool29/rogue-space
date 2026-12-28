@@ -1,0 +1,74 @@
+name: Vérification et APK
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  GODOT: 4.8-stable
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Godot en cache
+        id: godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT }}
+      - name: Télécharger Godot et le modèle Android
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot && cd ~/godot
+          base=https://github.com/godotengine/godot/releases/download/$GODOT
+          curl -fsSL -o g.zip $base/Godot_v${GODOT}_linux.x86_64.zip && unzip -oq g.zip && mv Godot_v*x86_64 godot && rm g.zip
+          curl -fsSL -o t.tpz $base/Godot_v${GODOT}_export_templates.tpz
+          unzip -oq t.tpz templates/android_debug.apk templates/version.txt && rm t.tpz
+      - name: Importer et vérifier
+        run: |
+          timeout 300 ~/godot/godot --headless --import --path . < /dev/null 2>&1 | tee import.log
+          timeout 300 ~/godot/godot --headless --path . -s res://tools/verif.gd < /dev/null 2>&1 | tee verif.log
+          ! grep -E "SCRIPT ERROR|SHADER ERROR|ÉCHEC" import.log verif.log
+          grep -q "RESULTAT echecs=0" verif.log
+      # Clé de test, gardée d'une construction à l'autre pour que l'APK se mette à jour sans désinstaller.
+      - name: Clé de signature de test
+        id: cle
+        uses: actions/cache@v4
+        with:
+          path: ~/cle
+          key: cle-debug-v1
+      - name: Créer la clé
+        if: steps.cle.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/cle
+          keytool -genkeypair -keystore ~/cle/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+      - name: Construire l'APK
+        run: |
+          v=$(cat ~/godot/templates/version.txt)
+          mkdir -p ~/.local/share/godot/export_templates/$v ~/.config/godot build
+          cp ~/godot/templates/* ~/.local/share/godot/export_templates/$v/
+          cat > ~/.config/godot/editor_settings-4.8.tres <<FIN
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME_17_X64"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          FIN
+          sed -i "s|^version/code=.*|version/code=$((1000 + GITHUB_RUN_NUMBER))|" export_presets.cfg
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH=~/cle/debug.keystore GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+          timeout 600 ~/godot/godot --headless --path . --export-debug "Android" build/rogue-space.apk < /dev/null
+          ls -la build
+          "$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)"/apksigner verify --print-certs build/rogue-space.apk
+      - name: Publier
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest build/rogue-space.apk --target "$GITHUB_SHA" --title "Dernière version (${GITHUB_SHA::7})" --notes "APK de test pour Android (arm64)."

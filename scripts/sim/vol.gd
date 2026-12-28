@@ -1,0 +1,205 @@
+class_name Vol
+extends RefCounted
+## Simulation du vaisseau, en coordonnées de la planète (centre = 0). Aucun affichage ici.
+
+signal contact(resultat: String, vitesse: float)  # "pose", "brutal", "rate", "frotte"
+signal decollage
+
+const R := Reglages.RAYON
+
+var relief: Relief
+var pos := Vector3.ZERO
+var vit := Vector3.ZERO
+var base := Basis.IDENTITY  # avant = -z
+var train := true  # true : mode atterrissage
+var pose := true
+var gaz := 0.0
+var manche := Vector2.ZERO  # x : droite, y : haut
+var alt := 0.0  # au-dessus du rayon moyen
+var alt_sol := 0.0  # sous les pieds
+var roulis := 0.0  # inclinaison visuelle
+var assiette := 0.0  # inclinaison visuelle en mode atterrissage
+var aide := false  # l'aide au redressement agit
+var _taux := Vector2.ZERO
+
+
+func _init(r: Relief, depart: Vector3) -> void:
+	relief = r
+	var h := depart.normalized()
+	pos = h * (R + relief.hauteur_sol(h) + 5.0)
+	base = _horizontale(h, Vector3.UP.cross(h))
+	_poser(_sous_les_pieds())
+	_mesurer()
+
+
+static func _horizontale(haut: Vector3, avant: Vector3) -> Basis:
+	var f := avant - haut * avant.dot(haut)
+	if f.length_squared() < 0.0001:
+		f = haut.cross(Vector3.RIGHT if absf(haut.x) < 0.9 else Vector3.UP)
+	f = f.normalized()
+	return Basis(f.cross(haut), haut, -f)
+
+
+func vitesse_verticale() -> float:
+	return vit.dot(pos.normalized())
+
+
+func basculer_train() -> void:
+	if pose:
+		return
+	train = not train
+	gaz = 0.5
+	_taux = Vector2.ZERO
+
+
+func pas(dt: float) -> void:
+	aide = false
+	if pose:
+		vit = Vector3.ZERO
+		if gaz < 0.58:
+			return
+		pose = false
+		vit = pos.normalized() * 2.0
+		decollage.emit()
+	var avant_haut := pos.normalized()
+	if train:
+		_atterrissage(dt, avant_haut)
+	else:
+		_croisiere(dt, avant_haut)
+	pos += vit * dt
+	# Le nez suit la courbure de la planète, de moins en moins en s'éloignant.
+	var haut := pos.normalized()
+	var axe := avant_haut.cross(haut)
+	if axe.length_squared() > 1.0e-14:
+		var suivi := 1.0 - smoothstep(600.0, 2500.0, alt)
+		base = base.rotated(axe.normalized(), avant_haut.angle_to(haut) * suivi)
+	base = base.orthonormalized()
+	_mesurer()
+	if alt_sol < 12.0:
+		_toucher()
+
+
+func _croisiere(dt: float, haut: Vector3) -> void:
+	var atmo := clampf(1.0 - alt / 600.0, 0.0, 1.0)
+	_taux = _taux.lerp(Vector2(manche.y * Reglages.TANGAGE, -manche.x * Reglages.LACET), 1.0 - exp(-5.0 * dt))
+	base = base.rotated(base.x, _taux.x * dt)
+	base = base.rotated(base.y, _taux.y * dt)
+	var avant := -base.z
+	# Remet les ailes à plat, sauf quand le nez pointe vers le haut ou le bas.
+	var poids := 1.0 - pow(avant.dot(haut), 2.0)
+	var angle := atan2(base.x.dot(haut), base.y.dot(haut))
+	base = base.rotated(avant, angle * poids * minf(1.0, 1.8 * dt))
+	# Aide : relève le nez si le sol arrive trop vite.
+	if alt < Reglages.RELIEF_MAX + 150.0:
+		var futur := pos + vit * 1.1
+		var d := futur.normalized()
+		var marge := futur.length() - R - relief.hauteur(d)
+		if marge < 14.0 and avant.dot(haut) < 0.5:
+			aide = true
+			base = base.rotated(base.x, clampf((14.0 - marge) / 25.0, 0.0, 1.0) * 1.0 * dt)
+	avant = -base.z
+	var v_max := lerpf(Reglages.VIT_MAX_ESPACE, Reglages.VIT_MAX_AIR, atmo)
+	vit = vit.lerp(avant * gaz * v_max, 1.0 - exp(-lerpf(0.7, 1.4, atmo) * dt))
+	var portance := clampf(vit.dot(avant) / Reglages.VIT_PORTANCE, 0.0, 1.0)
+	vit -= haut * Reglages.GRAVITE * pow(R / pos.length(), 2.0) * (1.0 - portance) * dt
+	# Bord de la zone de jeu : freine ce qui s'éloigne.
+	var sortie := vit.dot(haut)
+	if alt > Reglages.LIMITE_ALT and sortie > 0.0:
+		vit -= haut * sortie * minf(1.0, (alt - Reglages.LIMITE_ALT) / 400.0)
+	roulis = lerpf(roulis, -manche.x * 0.75, 1.0 - exp(-4.0 * dt))
+	assiette = lerpf(assiette, 0.0, 1.0 - exp(-4.0 * dt))
+
+
+func _atterrissage(dt: float, haut: Vector3) -> void:
+	_taux = _taux.lerp(Vector2(0.0, -manche.x * Reglages.LACET), 1.0 - exp(-5.0 * dt))
+	var cible := _horizontale(haut, -base.z)
+	base = Basis(base.get_rotation_quaternion().slerp(cible.get_rotation_quaternion(), 1.0 - exp(-2.5 * dt)))
+	base = base.rotated(haut, _taux.y * dt)
+	var vv := 0.0
+	if gaz < 0.45:
+		vv = -Reglages.VIT_DESCENTE * (0.45 - gaz) / 0.45
+	elif gaz > 0.55:
+		vv = Reglages.VIT_MONTEE * (gaz - 0.55) / 0.45
+	vv = maxf(vv, -(4.5 + maxf(alt_sol, 0.0) * 0.3))  # freine près du sol, sans tout faire
+	vit = vit.lerp(cible.z * -manche.y * Reglages.VIT_TRANSLATION + haut * vv, 1.0 - exp(-1.6 * dt))
+	roulis = lerpf(roulis, -manche.x * 0.15, 1.0 - exp(-4.0 * dt))
+	assiette = lerpf(assiette, -manche.y * 0.18, 1.0 - exp(-3.0 * dt))
+
+
+func _mesurer() -> void:
+	alt = pos.length() - R
+	if alt > Reglages.RELIEF_MAX + 300.0:
+		alt_sol = alt - relief.hauteur(pos.normalized()) - Reglages.PIEDS.y
+	else:
+		alt_sol = alt - relief.hauteur_sol(pos.normalized()) - Reglages.PIEDS.y
+
+
+## Points du sol sous les quatre pieds.
+func _sous_les_pieds() -> PackedVector3Array:
+	var t := PackedVector3Array()
+	for s: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		var d := (pos + base.x * s.x * Reglages.PIEDS.x + base.z * s.y * Reglages.PIEDS.z).normalized()
+		t.append(d * (R + relief.hauteur_sol(d)))
+	return t
+
+
+static func _normale(sol: PackedVector3Array) -> Vector3:
+	var n := (sol[1] - sol[3]).cross(sol[0] - sol[2]).normalized()
+	return n if n.dot(sol[0]) > 0.0 else -n
+
+
+func _poser(sol: PackedVector3Array) -> void:
+	var n := _normale(sol)
+	base = _horizontale(n, -base.z)
+	pos = (sol[0] + sol[1] + sol[2] + sol[3]) * 0.25 + n * Reglages.PIEDS.y
+	vit = Vector3.ZERO
+	pose = true
+	train = true
+	gaz = 0.0
+	roulis = 0.0
+	assiette = 0.0
+
+
+func _toucher() -> void:
+	var sol := _sous_les_pieds()
+	var haut := pos.normalized()
+	var creux := INF
+	for p in sol:
+		creux = minf(creux, (pos - p).dot(haut) - Reglages.PIEDS.y)
+	if creux > 0.0:
+		return
+	var n := _normale(sol)
+	var vn := -vit.dot(n)
+	if vn < 0.0:
+		pos += haut * -creux  # on s'éloigne déjà : simple correction
+		return
+	var vh := (vit + n * vn).length()
+	var pente := n.angle_to(haut)
+	if not train:
+		if vn < 6.0:
+			pos += haut * -creux
+			vit += n * (vn + 5.0)
+			contact.emit("frotte", vn)
+		else:
+			_rater(vn)
+	elif vn < Reglages.POSE_VN and vh < Reglages.POSE_VH and pente < Reglages.POSE_PENTE:
+		_poser(sol)
+		contact.emit("pose", vn)
+	elif vn < Reglages.BRUTAL_VN and vh < Reglages.BRUTAL_VH and pente < Reglages.BRUTAL_PENTE:
+		_poser(sol)
+		contact.emit("brutal", vn)
+	else:
+		_rater(vn)
+
+
+## Étape 1 : pas encore de mort, on repart en vol stationnaire au-dessus.
+func _rater(vn: float) -> void:
+	var haut := pos.normalized()
+	pos = haut * (R + relief.hauteur_sol(haut) + 45.0)
+	base = _horizontale(haut, -base.z)
+	vit = Vector3.ZERO
+	train = true
+	gaz = 0.5
+	_taux = Vector2.ZERO
+	_mesurer()
+	contact.emit("rate", vn)

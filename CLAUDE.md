@@ -1,0 +1,31 @@
+# Rogue Space
+
+Roguelike spatial pour Android (exploration, vol, survie, mort définitive), en portrait.
+Godot **4.8-stable**, rendu Mobile, GDScript. Le joueur développe et teste uniquement depuis son téléphone (Galaxy S25 Ultra), en français.
+
+## Façon de travailler
+- Skill Ponytail. Aucun code sans cahier d'étape validé (`docs/ETAPE*.md`), une seule étape à la fois.
+- Lecture ciblée, réponses courtes, commentaires et textes en français.
+- Défauts mineurs repérés : `docs/A_CORRIGER.md`. Idées hors étape : `docs/CONCEPTION.md`, « Plus tard ».
+- Pas de PixelLab : tout le visuel est low-poly et construit par le code.
+
+## Architecture
+- `scripts/reglages.gd` : toutes les valeurs de jeu.
+- `scripts/sim/relief.gd` : forme de la planète depuis une graine, tableaux des morceaux, sol de contact.
+- `scripts/sim/vol.gd` : pilotage, gravité, contact au sol. Aucun affichage, coordonnées de planète.
+- `scripts/rendu/planete.gd` : choix, calcul en arrière-plan et affichage des morceaux.
+- `scripts/rendu/vaisseau.gd` : maille du vaisseau, train, flammes, phare.
+- `scripts/interface/tableau.gd` : commandes tactiles et instruments, tout en `_draw`.
+- `scripts/main.gd` : assemblage, caméra, recentrage du monde, finesse automatique.
+- `shaders/atmosphere.gdshaderinc` : air commun au ciel et au relief. RAYON y est recopié : le changer aussi dans `reglages.gd`.
+
+## Règles
+- Affichage recentré sur le vaisseau (`origine`) ; ne jamais supposer que la planète est en (0, 0, 0).
+- Raccords : chaque sommet glisse vers la place du morceau parent (CUSTOM0). `PORTEE`, `CELLULES` et les seuils 0.86 / 0.995 du shader vont ensemble ; `verif.gd` mesure les trous.
+- `Relief` est lu par plusieurs fils : ne rien y modifier après `_init`.
+
+## Vérifier
+- `timeout 180 godot --headless --import --path . < /dev/null`
+- `timeout 300 godot --headless --path . -s res://tools/verif.gd < /dev/null` doit finir par `RESULTAT echecs=0`
+- Images : `tools/planche.sh sortie.png`
+- Chaque push sur `main` vérifie puis publie l'APK : https://github.com/Ankool29/rogue-space/releases/download/latest/rogue-space.apk
