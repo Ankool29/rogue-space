@@ -138,6 +138,37 @@ func ordinaire_etrange(d: Vector3) -> float:
 	return anomalie.calculer(d, _ordinaire(d)).x
 
 
+## Matière du sol au point p, ou -1 dans un liquide. Mêmes règles que relief.gdshader.
+func matiere(p: Vector3) -> int:
+	var d := p.normalized()
+	if perche(p):
+		return [Matiere.LEGERE, Matiere.MAGNETITE, Matiere.LUMIERE][structures.genre]
+	var h := hauteur(d)
+	if mer > -1.0e8 and h <= mer + 0.02:
+		if fond_vivant(d) > 0.0:
+			return -1
+		if monde.liquide == Monde.BANQUISE or climat.solide(d) > 0.5:
+			return Matiere.BASALTE if monde.liquide == Monde.LAVE else Matiere.GLACE
+	if anomalie and monde.anomalie in Monde.PIERRES and etrangete(d) > 0.55:
+		return Monde.PIERRES[monde.anomalie]
+	var a := d.cross(Vector3.UP if absf(d.y) < 0.9 else Vector3.RIGHT).normalized() * (2.0 / rayon)
+	var pente := Vector2(hauteur((d + a).normalized()) - h, hauteur((d + d.cross(a)).normalized()) - h).length() * 0.5
+	var plat := 1.0 / sqrt(1.0 + pente * pente)
+	var t := teinte(d)
+	if plat < 0.78:
+		return monde.matieres[Matiere.PAROI]
+	if monde.givre and climat.moyenne(d) - maxf(h, 0.0) * monde.t_altitude + (t - 0.5) * 9.0 < -7.0:
+		return Matiere.NEIGE
+	var n := h + (t - 0.5) * 0.35 * (niveaux.z - niveaux.x)
+	if n < niveaux.x:
+		return monde.matieres[Matiere.CREUX]
+	if n < niveaux.y:
+		return monde.matieres[Matiere.HUMIDE if t < 0.5 else Matiere.SECHE]
+	if n < niveaux.z:
+		return monde.matieres[Matiere.COLLINE]
+	return monde.matieres[Matiere.PAROI if n < niveaux.w else Matiere.SOMMET]
+
+
 # --- Ce qui porte et ce qui bloque, au point p (coordonnées de planète) ---
 
 ## Altitude de la surface qui porte p : le sol, ou le dessus d'une structure si p est plutôt au-dessus.

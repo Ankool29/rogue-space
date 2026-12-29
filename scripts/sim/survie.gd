@@ -9,6 +9,8 @@ var chaleur := 1.0  # protection de la combinaison
 var sante := 1.0
 var carburant := 1.0
 var temperature := 18.0  # air ambiant, en degrés
+var sol_t := 18.0  # température du sol sous les pieds
+var matiere := -1  # sous les pieds ; -1 : aucune (en l'air, à la nage, à bord)
 var immersion := 0.0  # part du corps dans un liquide
 var _cause := ""
 
@@ -18,6 +20,7 @@ func pas(dt: float, a_pied: bool, effort: float, vol: Vol, jour: float, tempete:
 	var m := vol.relief.monde
 	if a_pied:
 		oxygene -= dt / Reglages.OXYGENE_DUREE * (1.0 + smoothstep(0.45, 1.0, effort)) * float(m.fiche("souffle"))
+		_contact(dt, jour)
 		if temperature < 0.0:
 			chaleur += temperature * dt / Reglages.FROID
 		elif temperature > Reglages.TROP_CHAUD:
@@ -54,6 +57,23 @@ func pas(dt: float, a_pied: bool, effort: float, vol: Vol, jour: float, tempete:
 		evanoui.emit(_cause)
 
 
+## Le sol échange sa chaleur par les semelles, d'autant plus vite qu'il conduit.
+func _contact(dt: float, jour: float) -> void:
+	if matiere < 0 or immersion > 0.15:
+		return
+	var k: float = Matiere.lire(matiere, "conduction")
+	if sol_t < 0.0:
+		chaleur += sol_t * k * 0.85 * dt / Reglages.FROID
+	elif sol_t > Reglages.TROP_CHAUD:
+		chaleur -= (sol_t - Reglages.TROP_CHAUD) * k * 0.85 * dt / Reglages.CHAUD
+	elif sol_t > 14.0:
+		chaleur += (0.25 + k) * dt / 90.0  # un sol tiède réchauffe, ou soulage
+	if matiere == Matiere.SOUFRE:
+		chaleur -= dt / 150.0  # la combinaison se ronge
+	elif matiere == Matiere.ALGUES:
+		oxygene += jour * dt / 420.0
+
+
 func _carburant(dt: float, vol: Vol, jour: float, tempete: float) -> void:
 	if vol.pose:
 		var plein := jour * (1.0 - 0.85 * tempete) * dt / Reglages.PLEIN_SOLEIL
@@ -67,8 +87,8 @@ func _carburant(dt: float, vol: Vol, jour: float, tempete: float) -> void:
 	vol.peut_decoller = carburant >= Reglages.COUT_DECOLLAGE
 
 
-func decoller() -> void:
-	carburant = maxf(carburant - Reglages.COUT_DECOLLAGE, 0.0)
+func decoller(effort := 1.0) -> void:
+	carburant = maxf(carburant - Reglages.COUT_DECOLLAGE * effort, 0.0)
 
 
 func blesser(part: float, cause: String) -> void:

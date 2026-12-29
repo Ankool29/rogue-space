@@ -49,6 +49,14 @@ func _ombre_froide(ecl: float) -> float:
 	return ecl * (m.t_jour + m.t_verrou) * 0.5
 
 
+## Température de la surface du sol : chaque matière suit le soleil à sa façon.
+func surface(d: Vector3, alt: float, matiere: int) -> float:
+	var ombre := eclipse(d * m.rayon)
+	var tard := smoothstep(-0.2, 0.75, d.dot(chaud.rotated(Vector3.UP, 0.55)))
+	var t := Matiere.surface(matiere, moyenne(d) - maxf(alt, 0.0) * m.t_altitude, m.t_jour, _soleil_recu(d) * (1.0 - ombre), tard, 1.0 - smoothstep(-0.1, 0.15, d.dot(soleil)))
+	return clampf(t, -190.0, 190.0)
+
+
 ## Air au point d, à l'altitude alt.
 func air(d: Vector3, alt: float, tempete := 0.0) -> float:
 	var t := moyenne(d) + m.t_jour * (_soleil_recu(d) - 0.65) - _ombre_froide(eclipse(d * m.rayon))

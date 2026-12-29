@@ -76,7 +76,7 @@ func _ready() -> void:
 	vol = Vol.new(relief, relief.zone_plate(systeme.lieu_depart()))
 	vol.arrive.connect(func() -> void: tableau.annoncer("Arrivée", Tableau.VERT, 1.5))
 	vol.contact.connect(_au_contact)
-	vol.decollage.connect(survie.decoller)
+	vol.decollage.connect(func() -> void: survie.decoller(vol.effort()))
 	survie.evanoui.connect(_reveil)
 	meteo.annonce.connect(func() -> void: Input.vibrate_handheld(200))
 	_depart = vol.pos
@@ -366,7 +366,12 @@ func _survivre(dt: float) -> void:
 	var alt := p.length() - relief.rayon
 	var tempete := meteo.locale(alt)
 	survie.immersion = marche.immersion if a_pied else 0.0
+	survie.matiere = marche.matiere if a_pied and marche.au_sol else -1
+	marche.soleil = _jour(p)
+	if survie.matiere >= 0:
+		survie.sol_t = relief.climat.surface(d, minf(alt, 400.0), survie.matiere)
 	survie.temperature = relief.climat.air(d, minf(alt, 400.0), tempete)
+	_nommer_sol()
 	survie.pas(dt, a_pied, marche.manche.length(), vol, _jour(p), tempete)
 	_radiations(dt)
 	_degel()
@@ -512,7 +517,7 @@ func _camera_vol(dt: float) -> Transform3D:
 
 func _camera_pied(dt: float) -> Transform3D:
 	var haut := marche.pos.normalized()
-	astronaute.transform = Transform3D(Basis.looking_at(marche.corps, haut), marche.pos - haut * marche.immersion * 0.95 - origine)
+	astronaute.transform = Transform3D(Basis.looking_at(marche.corps, haut), marche.pos - haut * (marche.immersion * 0.95 + marche.enfonce) - origine)
 	astronaute.montrer(marche, _jour(marche.pos), dt)
 	var droite := marche.avant.cross(haut)
 	var regard := marche.avant.rotated(droite, marche.hausse)
@@ -559,6 +564,23 @@ func _regler_finesse(dt: float) -> void:
 		get_viewport().scaling_3d_scale = _echelle
 
 
+## Nom du sol : sous les pieds, ou sous le vaisseau quand il descend se poser.
+func _nommer_sol() -> void:
+	var m := -1
+	if a_pied:
+		m = marche.matiere
+	elif vol.pose:
+		m = vol.matiere
+	elif vol.train and vol.alt_sol < 130.0:
+		if _images % 8:
+			return
+		m = relief.matiere(vol.pos)
+		if m < 0:
+			tableau.sol = {Monde.EAU: "liquide", Monde.ACIDE: "acide", Monde.LAVE: "lave"}.get(relief.monde.liquide, "")
+			return
+	tableau.sol = Matiere.nom(m)
+
+
 func _au_contact(resultat: String, vn: float) -> void:
 	match resultat:
 		"pose":
@@ -567,7 +589,7 @@ func _au_contact(resultat: String, vn: float) -> void:
 		"brutal":
 			tableau.annoncer("Atterrissage brutal", Tableau.ORANGE)
 			_secousse = 1.0
-			survie.blesser(0.12, "Atterrissage brutal")
+			survie.blesser(0.12 * (float(Matiere.lire(vol.matiere, "durete")) if vol.matiere >= 0 else 1.0), "Atterrissage brutal")
 			Input.vibrate_handheld(120)
 		"frotte":
 			tableau.annoncer("Tu frottes le sol", Tableau.ORANGE, 1.2)

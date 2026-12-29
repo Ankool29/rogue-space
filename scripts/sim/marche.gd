@@ -19,6 +19,10 @@ var vent := Vector3.ZERO  # dérive due à la tempête
 var au_sol := true
 var immersion := 0.0  # 0 au sec, 1 jusqu'à la poitrine
 var glisse := false
+var matiere := 0  # sous les pieds ; -1 dans un liquide
+var enfonce := 0.0  # mètres, pour l'affichage
+var soleil := 1.0  # à renseigner : la pierre légère s'allège au jour
+var _sonde := Vector3.ZERO
 
 
 func _init(r: Relief, v: Vol) -> void:
@@ -74,20 +78,30 @@ func pas(dt: float, obstacles: PackedVector4Array) -> void:
 		allure = lerpf(Reglages.VIT_MARCHE, Reglages.VIT_COURSE, (force - 0.7) / 0.3)
 	immersion = clampf(relief.fond_ici(pos) / 1.2, 0.0, 1.0) if au_sol else 0.0
 	allure *= lerpf(1.0, Reglages.NAGE, immersion)
+	if pos.distance_squared_to(_sonde) > 0.6:
+		_sonde = pos
+		matiere = relief.matiere(pos)
+	var sol_ici := maxi(matiere, 0)
+	var prise: float = Matiere.lire(sol_ici, "adherence") if matiere >= 0 else 1.0
+	if matiere >= 0:
+		allure *= float(Matiere.lire(sol_ici, "allure"))
+	enfonce = move_toward(enfonce, float(Matiere.lire(sol_ici, "enfonce")) if au_sol and matiere >= 0 else 0.0, dt)
 	var voulu := (avant * manche.y + droite * manche.x).normalized() * allure + vent
 	var vv := vit.dot(haut)
 	var vh := vit - haut * vv
 	var n := _normale(haut, avant, droite)
-	glisse = au_sol and n.angle_to(haut) > Reglages.PENTE_GLISSE
+	glisse = au_sol and n.angle_to(haut) > Reglages.PENTE_GLISSE * lerpf(0.5, 1.0, minf(prise * 1.3, 1.0))
 	if glisse:
 		var bas := _plat(n, haut)
 		vh = vh.lerp(bas * Reglages.VIT_GLISSE + voulu * 0.25, 1.0 - exp(-3.0 * dt))
 	else:
-		vh = vh.lerp(voulu, 1.0 - exp((-11.0 if au_sol else -1.5) * dt))
+		vh = vh.lerp(voulu, 1.0 - exp((-11.0 * prise * prise - 0.35 if au_sol else -1.5) * dt))
 	if au_sol:
 		vv = 0.0
 		if saut and not glisse and immersion < 0.6:
-			vv = Reglages.VIT_SAUT
+			vv = Reglages.VIT_SAUT * (float(Matiere.lire(sol_ici, "saut")) if matiere >= 0 else 1.0)
+			if matiere == Matiere.LEGERE:
+				vv *= lerpf(1.0, 1.75, soleil)  # trois fois plus haut en plein jour
 			au_sol = false
 	else:
 		vv -= Reglages.GRAVITE_PIED * relief.climat.pesanteur(haut) / Reglages.GRAVITE * dt
@@ -108,8 +122,13 @@ func pas(dt: float, obstacles: PackedVector4Array) -> void:
 	if dessus <= 0.0 or (au_sol and dessus < 0.35):
 		pos = d * sol
 		au_sol = true
-		if tombait and vv < -Reglages.CHUTE_SANS_MAL:
-			chute.emit(-vv)
+		if tombait and vv < -4.0:
+			var m := relief.matiere(pos)
+			var choc := -vv * (float(Matiere.lire(m, "durete")) if m >= 0 else 0.6)
+			# Sur un sol coupant, même une petite chute blesse.
+			choc += 2.5 * float(Matiere.lire(m, "agressif")) if m in [Matiere.OBSIDIENNE, Matiere.VERRE, Matiere.CARBURE] else 0.0
+			if choc > Reglages.CHUTE_SANS_MAL:
+				chute.emit(choc)
 		vv = 0.0
 	else:
 		au_sol = false

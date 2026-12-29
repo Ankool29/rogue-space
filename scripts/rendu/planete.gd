@@ -60,6 +60,10 @@ func _init(r: Relief) -> void:
 	for cle: Array in [["etrange", r.monde.anomalie], ["etr_a", r.monde.etr_a], ["etr_b", r.monde.etr_b], ["etr_creux", r.monde.etr_creux],
 			["etr_lueur", r.monde.etr_lueur], ["souffle", r.monde.respiration]]:
 		_materiau.set_shader_parameter(cle[0], cle[1])
+	var fiches := PackedVector4Array()  # éclat, motif, force du motif
+	for x in r.monde.matieres:
+		fiches.append(Vector4(Matiere.lire(x, "eclat"), Matiere.lire(x, "motif"), Matiere.lire(x, "force"), 0.0))
+	_materiau.set_shader_parameter("matieres", fiches)
 	if r.structures:
 		_batir()
 	if r.monde.anneau_bords != Vector2.ZERO:

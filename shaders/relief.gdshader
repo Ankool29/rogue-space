@@ -45,6 +45,25 @@ uniform vec3 etr_creux;
 uniform vec3 etr_lueur;
 uniform float souffle = 0.0; // respiration, nulle près de la caméra
 
+uniform vec4 matieres[6]; // par lieu (Matiere) : éclat, motif, force du motif
+
+// Dessin d'une matière, vu de près. Mêmes numéros que Matiere : rides, craquelures, mouchetis, veines, bulles.
+float motif(int m, vec3 p) {
+	if (m == 1) { return sin(p.x * 2.3 + p.y * 1.4 + 1.6 * sin(p.z * 0.55 + p.x * 0.21)) * 0.10; }
+	if (m == 2) {
+		vec3 q = p * 0.62;
+		float f = min(abs(sin(q.x + 1.7 * sin(q.z * 0.6 + q.y * 0.4))), abs(sin(q.z * 1.1 + 1.9 * sin(q.y * 0.7 + q.x * 0.4))));
+		return -0.30 * smoothstep(0.13, 0.03, f);
+	}
+	if (m == 3) {
+		vec3 q = floor(p * 1.7);
+		return (fract(sin(dot(mod(q, 251.0), vec3(12.99, 78.23, 37.72))) * 4375.5) - 0.5) * 0.30;
+	}
+	if (m == 4) { return -0.26 * smoothstep(0.16, 0.02, abs(sin(p.x * 0.37 + p.z * 0.29 + 2.1 * sin(p.y * 0.33 + p.z * 0.17)))); }
+	if (m == 5) { return -0.24 * smoothstep(0.20, 0.55, sin(p.x * 1.5 + sin(p.z)) * sin(p.y * 1.6 + 0.7) * sin(p.z * 1.4 + sin(p.x * 0.8))); }
+	return 0.0;
+}
+
 varying vec3 signe; // étrangeté, motif, creux
 varying vec3 haut;
 varying float altitude;
@@ -146,6 +165,9 @@ void fragment() {
 	c = mix(c, roche, smoothstep(niveaux.z - w, niveaux.z + w, a));
 	c = mix(c, neige, smoothstep(niveaux.w - w, niveaux.w + w, a) * smoothstep(0.62, 0.78, plat));
 	c = mix(roche, c, smoothstep(0.70, 0.86, plat));
+	int lieu_ici = plat < 0.78 || (a > niveaux.z && a < niveaux.w) ? 4 : (a < niveaux.x ? 0 : (a < niveaux.y ? (teinte < 0.5 ? 1 : 2) : (a < niveaux.z ? 3 : 5)));
+	vec4 fiche = matieres[lieu_ici];
+	float net = 1.0 - smoothstep(35.0, 190.0, -VERTEX.z);
 	float bizarre = 0.0;
 	if (etrange > 0) {
 		bizarre = signe.x;
@@ -157,6 +179,8 @@ void fragment() {
 	if (givre) {
 		// Neige là où il gèle en moyenne : pôles, sommets, face sombre.
 		float neigeux = smoothstep(-4.0, -10.0, t_sol + (teinte - 0.5) * 9.0) * smoothstep(0.60, 0.80, plat);
+		net *= 1.0 - neigeux;
+		fiche.x *= 1.0 - neigeux;
 		c = mix(c, vec3(0.88, 0.91, 0.96), neigeux * (0.94 - 0.5 * bizarre));
 	}
 	vec3 lueur = vec3(0.0);
@@ -200,6 +224,15 @@ void fragment() {
 		}
 	}
 	c *= 1.0 + grain;
+	float nu = 1.0 - max(bizarre, liquide > 0 ? smoothstep(0.02, 0.35, fond) : 0.0);
+	if (net * nu > 0.0) { c *= 1.0 + motif(int(fiche.y + 0.5), lieu) * fiche.z * net * nu; }
+	if (fiche.x * nu > 0.0) {
+		vec3 oeil = mat3(INV_VIEW_MATRIX) * VIEW;
+		float brille = pow(max(dot(reflect(-oeil, nm), own_soleil), 0.0), 20.0);
+		float rase = pow(1.0 - clamp(dot(oeil, nm), 0.0, 1.0), 4.0);
+		lueur += (own_plein * brille * 0.55 + (c * 0.35 + own_beta * 45.0) * rase) * fiche.x * jour * nu;
+	}
+	if (etrange == 2) { lueur += etr_b * 0.30 * bizarre * (1.0 - jour) * (0.4 + 0.6 * signe.y); } // pierre de lumière : rend le jour la nuit
 	if (bizarre > 0.0 && etrange < 3) {
 		// Reflets de métal ou de cristal : chaque facette s'allume d'un coup.
 		vec3 vue = mat3(INV_VIEW_MATRIX) * VIEW;

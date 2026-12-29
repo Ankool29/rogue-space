@@ -91,7 +91,7 @@ Orage sur un désert de fer ; charbon sur salpêtre ; gallium pendant une éclip
 - Remplace les couleurs tirées au sort de `Monde._couleurs`. Les anomalies gardent leurs formes.
 
 ## Livraison en trois APK d'essai
-- **A :** chimie des étoiles, les 30 matières visibles et nommées, marche, chutes, atterrissage, chaleur au contact.
+- **A (codé, à essayer) :** chimie des étoiles, les 30 matières visibles et nommées, marche, chutes, atterrissage, chaleur au contact.
 - **B :** moteur, changements d'état, geysers, sel, gallium, vent et poussières.
 - **C :** feu, salpêtre, foudre, magnétisme, matières inventées.
 

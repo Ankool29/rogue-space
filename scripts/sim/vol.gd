@@ -28,6 +28,7 @@ var arrivee := 0.0  # distance d'arrêt à ce centre
 var obstacles := PackedVector4Array()  # centre et rayon à contourner
 var _allure_max := 1500.0  # selon la distance, pour des trajets de durée semblable
 var _redresse := 0.0  # secondes de remise à plat après l'arrivée
+var matiere := 0  # sous le vaisseau posé
 var _taux := Vector2.ZERO
 
 
@@ -248,12 +249,26 @@ func _poser(sol: PackedVector3Array) -> void:
 	var n := _normale(sol)
 	base = _horizontale(n, -base.z)
 	pos = (sol[0] + sol[1] + sol[2] + sol[3]) * 0.25 + n * Reglages.PIEDS.y
+	matiere = relief.matiere(pos)
+	pos -= n * enfoncement()
 	vit = Vector3.ZERO
 	pose = true
 	train = true
 	gaz = 0.0
 	roulis = 0.0
 	assiette = 0.0
+
+
+## Les pieds s'enfoncent plus que ceux d'un marcheur.
+func enfoncement() -> float:
+	return minf(float(Matiere.lire(matiere, "enfonce")) * 2.0, 0.6) if matiere >= 0 else 0.0
+
+
+## Prix du décollage : s'arracher à un sol mou, collant ou aimanté coûte plus.
+func effort() -> float:
+	if matiere < 0:
+		return 1.0
+	return 1.0 + enfoncement() * 1.6 + (1.0 if matiere in [Matiere.MAGNETITE, Matiere.FERROFLUIDE] else 0.0) + (0.6 if matiere == Matiere.GOUDRON else 0.0)
 
 
 func _toucher() -> void:
@@ -274,6 +289,10 @@ func _toucher() -> void:
 		return
 	var vh := (vit + n * vn).length()
 	var pente := n.angle_to(haut)
+	var m := relief.matiere(pos)
+	if m >= 0:
+		vn *= lerpf(0.7, 1.0, float(Matiere.lire(m, "durete")))  # un sol mou amortit
+		vh /= lerpf(0.6, 1.0, float(Matiere.lire(m, "adherence")))  # un sol glissant retient mal
 	if not train:
 		if vn < 6.0:
 			pos += haut * -creux

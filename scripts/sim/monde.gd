@@ -6,6 +6,7 @@ extends RefCounted
 enum { TEMPEREE, GLACEE, DESERTIQUE, TOXIQUE, OCEANIQUE, VOLCANIQUE, MORTE, OEIL, CREPUSCULAIRE, LUXURIANTE, ETUVE, METHANE }
 enum { COLLINES, PICS, MESAS, CRATERES, DUNES, CANYONS, TERRASSES, AIGUILLES, FAILLES, VALLEES }  # formes du relief
 enum { AUCUNE, MAGNETIQUE, CRISTALLINE, FRACTALE, VIVANTE, INVERSEE }  # anomalies : docs/ETAPE6.md
+const PIERRES := {MAGNETIQUE: Matiere.FERROFLUIDE, CRISTALLINE: Matiere.LUMIERE, INVERSEE: Matiere.LEGERE}  # matière propre à l'anomalie
 enum { SEC, EAU, ACIDE, LAVE, BANQUISE }  # ce qui remplit les creux
 
 const FORMES := ["collines", "pics", "plateaux", "cratères", "dunes", "canyons", "terrasses", "aiguilles", "failles", "vallées"]
@@ -79,6 +80,10 @@ var etr_a := Vector3.ONE  # couleurs du sol étrange : corps, relief, creux
 var etr_b := Vector3.ONE
 var etr_creux := Vector3.ZERO
 var etr_lueur := Vector3.ZERO  # lumière au fond des creux
+# Matières du sol, une par lieu (Matiere.CREUX à SOMMET)
+var chimie := 0
+var matieres: Array[int] = []
+var prudent := false  # planète de départ : pas de sol piégé
 # Couleurs (Vector3 : rouge, vert, bleu)
 var sol: Array[Vector3] = []  # creux, plaine humide, plaine sèche, colline x2, roche x2, sommet
 var mer_claire := Vector3.ZERO
@@ -102,6 +107,8 @@ func _init(causes: Dictionary, g: int) -> void:
 	var vivable: bool = causes.get("vivable", false)
 	nom = DEBUTS[h.randi() % DEBUTS.size()] + MILIEUX[h.randi() % MILIEUX.size()] + FINS[h.randi() % FINS.size()]
 	eclairement = causes.get("eclairement", 1.0)
+	chimie = causes.get("chimie", Matiere.SILICATEE)
+	prudent = vivable
 	chaleur_etoile = causes.get("chaleur_etoile", 5700.0)
 	rayon = roundf(causes.get("rayon", h.randf_range(380.0, 680.0) if lune else h.randf_range(1250.0 if vivable else 900.0, 1950.0)))
 	var densite_roche := h.randf_range(0.95, 1.25) if vivable else h.randf_range(0.6, 1.4)
@@ -307,35 +314,25 @@ func _ciel(h: RandomNumberGenerator) -> void:
 
 
 func _couleurs(h: RandomNumberGenerator) -> void:
+	# Le sol est fait de matières : sa couleur en découle, nuancée par le minéral et la lumière du lieu.
+	matieres = Matiere.repartir(self, h, prudent)
 	var r: Array = MINERAUX[mineral]
-	var t: float = r[0] + h.randf_range(-0.035, 0.035)
-	var s: float = r[1] * h.randf_range(0.95, 1.4)
-	var v: float = r[2] * h.randf_range(0.88, 1.12)
-	# Second minéral : collines et veines.
-	var autre: Array = MINERAUX[MINERAUX.keys()[h.randi() % MINERAUX.size()]]
-	var plaine_a := _rvb(t, s, v)
-	var plaine_b := _rvb(t + 0.03, s * 0.8, v * 1.12)
+	var nt := h.randf_range(-0.035, 0.035)
+	var nv := h.randf_range(0.86, 1.14)
 	var plante := _feuillage(h)
-	if vie > 0.1:
-		var k := clampf(vie * 2.4, 0.0, 0.95)
-		plaine_a = plaine_a.lerp(_rvb(plante.x, plante.y * 0.85, clampf(plante.z * 0.95, 0.16, 0.6)), k)
-		plaine_b = plaine_b.lerp(_rvb(plante.x + 0.05, plante.y * 0.8, clampf(plante.z * 1.15, 0.2, 0.7)), k * 0.82)
-	if liquide == LAVE:
-		plaine_a *= 0.5
-		plaine_b *= 0.62
-	var colline := _rvb(autre[0], autre[1] * 0.8, clampf(autre[2], 0.25, 0.7))
-	if liquide == LAVE:
-		colline *= 0.55
-	var creux := plaine_a * 0.75
-	if liquide == EAU and pression > 0.0:
-		creux = _rvb(t + 0.04, 0.30, 0.82).lerp(plaine_b, 0.2)  # plages
-	elif liquide == ACIDE:
-		creux = _rvb(0.16, 0.8, 0.66)
-	elif liquide == LAVE:
-		creux = _rvb(0.02, 0.75, 0.30)
-	var roche := _rvb(t + 0.02, s * 0.6, clampf(v * 0.6, 0.12, 0.45))
-	sol = [creux, plaine_a, plaine_b, colline.lerp(plaine_b, 0.35), colline * 0.88, roche, roche * 1.3,
-		_rvb(autre[0], autre[1] * 1.2, clampf(autre[2] * 1.35, 0.35, 0.95))]
+	var c: Array[Vector3] = []
+	for x in matieres:
+		var l: Array = Matiere.T[x]
+		var v := _rvb(l[1] + nt, l[2], l[3] * nv)
+		v = v.lerp(_rvb(r[0] + nt, r[1], clampf((r[2] + l[3]) * 0.5, 0.15, 0.85) * nv), l[4])
+		if x == Matiere.ALGUES:
+			v = _rvb(plante.x, plante.y * 0.9, clampf(plante.z, 0.18, 0.62))
+		elif x == Matiere.TOURBE:
+			v = v.lerp(_rvb(plante.x, plante.y * 0.7, clampf(plante.z * 0.7, 0.12, 0.4)), 0.55)
+		elif liquide == LAVE and l[4] > 0.0:
+			v *= 0.6
+		c.append(v)
+	sol = [c[0], c[1], c[2], c[3], c[3] * 0.80, c[4], c[4] * 1.25, c[5]]
 	# Liquide
 	var tm := 0.52 + h.randf_range(-0.05, 0.10)
 	if h.randf() < 0.22:
@@ -500,3 +497,12 @@ func _etrangete(causes: Dictionary) -> void:
 ## Vrai si la flore étrange ne plie pas au vent.
 func rigide() -> bool:
 	return anomalie in [MAGNETIQUE, CRISTALLINE]
+
+
+## Les sols de la planète, sans doublon.
+func sols() -> String:
+	var t: Array[String] = []
+	for x in matieres:
+		if Matiere.nom(x) not in t:
+			t.append(Matiere.nom(x))
+	return ", ".join(t)
