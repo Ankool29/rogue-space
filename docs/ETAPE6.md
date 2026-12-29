@@ -1,6 +1,6 @@
 # Étape 6 : anomalies
 
-Statut : En cours (validée le 2026-12-29)
+Statut : Intégrée (2026-12-29, « go » du joueur ; îles, géodes et ips non commentées)
 
 **Objectif :** deviner la loi étrange d'une planète en regardant son paysage.
 

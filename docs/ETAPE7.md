@@ -1,6 +1,6 @@
 # Étape 7 : matières
 
-Statut : Proposée (aucun code avant validation du joueur, et avant la clôture de l'étape 6)
+Statut : En cours (validée le 2026-12-29)
 
 **Objectif :** lire le sol avant de s'y poser. Chaque matière découle des lois de l'univers et a des conséquences.
 
