@@ -10,12 +10,13 @@ Tu sautes de planète en planète avec un vaisseau fragile, en te posant juste a
 3. Survie : oxygène, température, carburant, tempête
 4. Système solaire : planètes générées, orbites, voyage (avancé à la demande du joueur)
 5. Genèse physique : les planètes sont déduites de lois, plus tirées au sort
-6. Étrangetés : anomalies rares et lieux uniques (squelette géant, épave, monolithe, îles flottantes, planète cubique ou fendue)
-7. Récolte : scanner, ressources, réparations
-8. Partie complète : autres étoiles, routes, signal final, mort définitive, sauvegarde, secret propre à chaque système
-9. Vie : faune, flore, grottes, ruines
-10. Après la mort : carnet, vaisseaux, épave
-11. Finitions : sons, équilibrage, optimisation
+6. Anomalies : une cause étrange dont découlent géologie, flore et ciel
+7. Faune : animaux déduits des mêmes causes
+8. Récolte : scanner, ressources, réparations
+9. Partie complète : autres étoiles, routes, signal final, mort définitive, sauvegarde, secret propre à chaque système
+10. Lieux : grottes, ruines, lieux uniques (squelette géant, épave, monolithe, cercle de pierres)
+11. Après la mort : carnet, vaisseaux, épave
+12. Finitions : sons, équilibrage, optimisation
 
 ## Hors périmètre
 Construction de base, terrain à creuser, multijoueur, combats spatiaux, commerce et factions.
@@ -27,5 +28,8 @@ FastNoiseLite (relief), WorkerThreadPool (calcul en arrière-plan). Aucun addon.
 ### Phénomènes réels
 Orbite allongée (brûle puis gèle), geysers propulseurs, air très dense, lune brisée et météores, étoile double.
 
-### Lois inventées, une par système (étape 6)
-Pierre légère (îles flottantes), lumière solide (ponts de jour), eau grimpante, temps lent, sol sensible.
+### Autres anomalies de planète
+Soleil froid, résonance, temps inégal, planète fendue, mur équatorial, arbre unique de 300 m, journée d'une minute.
+
+### Lois de jeu inventées
+Lumière solide (ponts de jour), temps lent, sol sensible, marée de pesanteur, écho, temps lié au mouvement, matière timide, sol sans frottement, roche mémoire, portes jumelles, monde qui rétrécit, eau grimpante, planète cubique (pentes impraticables près des arêtes).

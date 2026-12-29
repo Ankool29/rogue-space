@@ -1,41 +1,56 @@
-# Étape 6 : étrangetés
+# Étape 6 : anomalies
 
 Statut : Proposée (aucun code avant validation du joueur)
 
-**Objectif :** tomber sur quelque chose qu'on a envie de raconter.
+**Objectif :** deviner la loi étrange d'une planète en regardant son paysage.
 
-## Lois étranges
-Deux systèmes sur trois ont une loi, une seule, valable sur toutes leurs planètes. Elle n'est jamais expliquée, mais elle est stable et exploitable.
-- **Pierre légère :** des îles flottantes, où l'on peut marcher et se poser. Certains rochers montent au lieu de tomber et soulèvent qui se tient dessus.
-- **Lumière solide :** des ponts et des dalles de lumière, qui n'existent qu'au soleil. Crépuscule, éclipse et ombre les effacent.
-- **Temps lent :** près de grands cristaux, les réserves s'usent trois fois moins vite, mais le soleil, la météo et la marée avancent trois fois plus vite.
-- **Sol sensible :** certaines plaines portent celui qui court et avalent peu à peu celui qui s'arrête. Le vaisseau s'y enfonce aussi.
+## Principe
+L'anomalie est une cause de plus dans la genèse (`Monde`), comme la masse ou l'eau. Géologie, flore, couleurs et ciel en découlent, et elle se combine au climat au lieu de le remplacer.
+- Environ une planète sur quatre, au moins une par système, jamais celle du départ.
+- Trois forces : traces (quelques zones), marquée, totale (visible depuis l'orbite).
+- Jamais annoncée ni nommée à l'écran.
+- Les causes favorisent certaines anomalies (colonne « Née de »), sans jamais rendre les autres impossibles.
 
-## Anomalies
-Environ une planète sur dix, jamais annoncée :
-- planète fendue : une faille en fait le tour, avec la lave au fond ;
-- mur équatorial : une chaîne de montagnes fait le tour de la planète, comme sur Japet, lune de Saturne ;
-- arbre unique, haut de 300 m, seul de son espèce ;
-- journée d'une minute.
+## Les cinq anomalies
+| Anomalie | Née de | Géologie | Flore | Ciel et couleurs |
+|---|---|---|---|---|
+| Magnétisme géant | grosse masse, rotation rapide | aiguilles en réseau hexagonal aux pôles, crêtes courbes suivant le champ, arches | lames métalliques toutes orientées selon le champ | noir, rouille, reflets ; aurores permanentes |
+| Cristallisation | eau et chaleur anciennes, refroidissement lent | orgues hexagonales en marches, plaines à facettes, géodes ouvertes | arbres de verre à branches droites | teinte minérale unique, éclats au soleil rasant |
+| Fractale | hasard pur | montagnes portant leur propre copie réduite, trois fois de suite | une seule forme, du brin d'herbe à l'arbre géant | dégradé qui se répète à chaque échelle |
+| Pesanteur inversée | petite masse | îles arrachées au-dessus de cratères vides à leur forme, blocs suspendus | racines pendantes, plantes ancrées ou retournées | poussière qui monte |
+| Roche vivante | tempérée, chimie riche | collines en bourrelets, plis, cicatrices, pores ; lente respiration | poils, pores et vrilles à la place des plantes | teintes de chair, d'écorce ou de corail |
 
-## Lieux uniques
-Un ou deux sur environ la moitié des planètes, visibles de loin : squelette géant, épave de vaisseau, monolithe, cercle de pierres.
+### Croisements avec le climat
+- Lave : les orgues rougeoient dans leurs joints, les aiguilles magnétiques sortent de la lave.
+- Gel : cristaux de glace, îles à stalactites, roche vivante engourdie qui ne respire plus.
+- Eau : orgues en gradins dans la mer, cascades figées sous les îles.
+- Sans air : pas de flore, la géologie seule porte l'anomalie.
+
+## Ce que dit la vraie physique
+- Un liquide magnétique se hérisse de pointes en réseau hexagonal quand le champ dépasse un seuil ; pesanteur et tension de surface s'y opposent. Donc : pointes plus hautes si la pesanteur est faible. https://arxiv.org/pdf/1101.3742
+- La lave se fend en colonnes en se contractant ; plus elle refroidit lentement, plus elles sont larges. Donc : largeur des orgues déduite du refroidissement. https://www.physics.utoronto.ca/~nonlin/preprints/GM_JGR08.pdf
+- Un refroidissement lent donne peu de cristaux, mais géants (Naica) ; rapide, beaucoup de petits. https://pmc.ncbi.nlm.nih.gov/articles/PMC6311688
+- Reliefs, réseaux de rivières et plantes se ressemblent à plusieurs échelles. https://pmc.ncbi.nlm.nih.gov/articles/PMC34476
+- Pesanteur inversée, roche vivante, et l'échelle planétaire du reste : inventées.
 
 ## Technique
-Nouveau système commun de surfaces au-dessus du sol (îles, ponts, dos du squelette), utilisé par la marche, l'atterrissage et la caméra.
+- Le relief n'a qu'une hauteur par point : aiguilles, orgues, montagnes fractales et bourrelets s'y calculent. Arches, îles et géodes ne peuvent pas : ce sont de grandes mailles posées à part.
+- Surfaces au-dessus du sol : on peut marcher et se poser sur les îles, et la caméra ne les traverse pas. C'est le morceau le plus risqué.
+- La respiration est visuelle et très faible (moins que l'épaisseur d'un pas) : le sol de contact ne bouge pas.
+- Un champ magnétique (axe propre à la planète) donne l'orientation à la géologie, à la flore et aux aurores.
 
-## Mis de côté
-- Planète cubique : la pesanteur vise le centre, donc ses faces seraient des pentes impossibles à parcourir près des arêtes.
-- Eau grimpante : demande une vraie simulation de l'eau.
-- Secret commun à tout le système : étape 8.
+## Livraison en deux APK d'essai
+- **A :** magnétisme, cristallisation, fractale, roche vivante, sans arches ni géodes.
+- **B :** pesanteur inversée, surfaces au-dessus du sol, arches et géodes.
 
 ## Hors étape
-Récolte (étape 7), créatures, sons, textes.
+Faune (étape 7), récolte (étape 8), lois de jeu et lieux uniques, sons, textes.
 
 ## Critères de réussite, sur le téléphone
-- [ ] Comprendre une loi sans qu'elle soit expliquée
-- [ ] S'en servir volontairement sur une deuxième planète
-- [ ] Se poser et marcher sur une île flottante
-- [ ] Faire un détour pour un lieu vu de loin
-- [ ] Trois univers de suite sans que tout paraisse étrange
+- [ ] Reconnaître les cinq anomalies sans explication
+- [ ] Repérer une anomalie totale depuis l'orbite
+- [ ] Deux planètes de même anomalie ne se ressemblent pas
+- [ ] Géologie et flore semblent venir de la même cause
+- [ ] Les planètes ordinaires restent majoritaires, l'étrange surprend
+- [ ] Se poser et marcher sur une île
 - [ ] Ips stables
