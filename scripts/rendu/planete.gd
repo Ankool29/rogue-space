@@ -57,6 +57,9 @@ func _init(r: Relief) -> void:
 	for cle: Array in [["cl_moyenne", r.monde.t_moyenne], ["cl_latitude", r.monde.t_latitude], ["cl_verrou", r.monde.t_verrou],
 			["cl_jour", r.monde.t_jour], ["cl_altitude", r.monde.t_altitude], ["gel", r.monde.gel], ["givre", r.monde.givre]]:
 		_materiau.set_shader_parameter(cle[0], cle[1])
+	for cle: Array in [["etrange", r.monde.anomalie], ["etr_a", r.monde.etr_a], ["etr_b", r.monde.etr_b], ["etr_creux", r.monde.etr_creux],
+			["etr_lueur", r.monde.etr_lueur], ["souffle", r.monde.respiration]]:
+		_materiau.set_shader_parameter(cle[0], cle[1])
 	if r.monde.anneau_bords != Vector2.ZERO:
 		_anneaux(r.monde)
 	# Halo d'air, visible quand la planète est au loin.
@@ -280,6 +283,7 @@ func _recevoir(m: Morceau, t: Dictionary) -> void:
 	tab[Mesh.ARRAY_TEX_UV] = t.uv
 	tab[Mesh.ARRAY_CUSTOM0] = t.ecart
 	tab[Mesh.ARRAY_TEX_UV2] = t.fond
+	tab[Mesh.ARRAY_COLOR] = t.signe
 	tab[Mesh.ARRAY_INDEX] = _indices
 	var maille := ArrayMesh.new()
 	maille.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, tab, [], {},

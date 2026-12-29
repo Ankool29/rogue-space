@@ -5,6 +5,8 @@ extends Node3D
 
 const CAPACITES := [1024, 3072, 1536, 3072, 1536]  # places par sorte, fixes : changer instance_count en jeu bloque l'image
 
+const VENT := [0.0, 0.10, 0.012, 0.08, 0.01]
+
 var relief: Relief
 var _tuiles: Dictionary = {}  # clé -> données
 var _voulues: Dictionary = {}
@@ -21,7 +23,6 @@ func _init(r: Relief) -> void:
 		var mat := ShaderMaterial.new()
 		mat.shader = load("res://shaders/decor.gdshader")
 		mat.set_shader_parameter("portee", Reglages.DECOR_PORTEE)
-		mat.set_shader_parameter("vent", [0.0, 0.10, 0.012, 0.08, 0.01][sorte])
 		_materiaux.append(mat)
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -52,6 +53,8 @@ func changer(r: Relief) -> void:
 	for i in Semis.SORTES:
 		_multi[i].visible_instance_count = 0
 		_multi[i].mesh = Flore.maille(i, r.monde.flore[i])
+		var ordinaire := i >= Semis.TOUFFE_2 and r.monde.force < 2
+		_materiaux[i].set_shader_parameter("vent", 0.0 if r.monde.rigide() and not ordinaire else VENT[i])
 		_materiaux[i].set_shader_parameter("couleur_a", r.monde.teintes[i][0])
 		_materiaux[i].set_shader_parameter("couleur_b", r.monde.teintes[i][1])
 

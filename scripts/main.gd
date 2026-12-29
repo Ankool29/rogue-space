@@ -331,7 +331,7 @@ func _climat(dt: float) -> void:
 	RenderingServer.global_shader_parameter_set("eclipse", relief.climat.eclipse(p))
 	eruption.pas(dt)
 	RenderingServer.global_shader_parameter_set("flash", eruption.flash)
-	RenderingServer.global_shader_parameter_set("aurore", eruption.aurore * smoothstep(0.1, 0.6, relief.monde.pression))
+	RenderingServer.global_shader_parameter_set("aurore", maxf(eruption.aurore, 0.75 if relief.monde.anomalie == Monde.MAGNETIQUE else 0.0) * smoothstep(0.1, 0.6, relief.monde.pression))
 
 
 func _survivre(dt: float) -> void:

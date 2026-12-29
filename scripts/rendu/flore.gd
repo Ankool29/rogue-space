@@ -14,11 +14,11 @@ static func maille(sorte: int, rang: int) -> Mesh:
 		var st := Maille.debut()
 		match famille:
 			"rocher":
-				[_bloc, _dalle, _colonnes, _eclats][rang].call(st)
+				[_bloc, _dalle, _colonnes, _eclats, _aiguilles, _pyramides, _pore][rang].call(st)
 			"touffe":
-				[_herbe, _fougere, _boules, _petits_cristaux, _petits_champignons][rang].call(st)
+				[_herbe, _fougere, _boules, _petits_cristaux, _petits_champignons, _lames, _brins_verre, _petite_fractale, _poils][rang].call(st)
 			_:
-				[_champignon, _glacon, _cactus, _bulbe, _conifere, _palmier, _ballon, _corail, _fleur, _parasol, _cristal, _arbre_mort][rang].call(st)
+				[_champignon, _glacon, _cactus, _bulbe, _conifere, _palmier, _ballon, _corail, _fleur, _parasol, _cristal, _arbre_mort, _grande_lame, _arbre_verre, _arbre_fractal, _vrille][rang].call(st)
 		_faites[cle] = st.commit()
 	return _faites[cle]
 
@@ -242,3 +242,124 @@ static func _arbre_mort(st: SurfaceTool) -> void:
 	_branche(st, Vector3(0.1, 1.5, 0), Vector3(-0.15, 2.7, 0.1), 0.15, 0.0, _c(0.1, 0.65), 4)
 	for x: Array in [[0.9, 1.0, 2.0, 0.3], [-0.9, 1.25, 2.2, -0.2], [0.1, 1.45, 2.5, 0.9], [0.5, 1.7, 2.9, -0.5]]:
 		_branche(st, Vector3(0.07, x[1], 0), Vector3(x[0], x[2], x[3]), 0.10, 0.0, _c(0.2, 0.7), 4)
+
+
+# --- Formes des anomalies ---
+
+## Magnétisme : pointes serrées, comme de la limaille.
+static func _aiguilles(st: SurfaceTool) -> void:
+	for x: Array in [[0.0, 0.0, 2.1], [0.55, 0.1, 1.4], [-0.5, 0.25, 1.6], [0.1, -0.55, 1.1], [0.2, 0.6, 0.9], [-0.35, -0.4, 0.8]]:
+		_branche(st, Vector3(x[0], -0.3, x[1]), Vector3(x[0] * 1.15, x[2], x[1] * 1.15), 0.34, 0.0, _c(x[2] * 0.4, 0.95))
+
+
+## Lames dans le plan du champ (axe z).
+static func _lames(st: SurfaceTool) -> void:
+	for x: Array in [[-0.22, 0.0, 0.9], [0.0, 0.12, 1.25], [0.2, -0.1, 0.75]]:
+		var h: float = x[2]
+		var a := Vector3(x[0], -0.05, x[1])
+		Maille.prisme(st, [a + Vector3(0, 0, -0.10), a + Vector3(0, 0, 0.12), a + Vector3(0, h * 0.6, 0.26), a + Vector3(0, h * 0.6, 0.02)], Vector3(0.018, 0, 0), _c(0.15, 0.95))
+		Maille.prisme(st, [a + Vector3(0, h * 0.6, 0.02), a + Vector3(0, h * 0.6, 0.26), a + Vector3(0, h, 0.56), a + Vector3(0, h * 0.97, 0.50)], Vector3(0.014, 0, 0), _c(0.8, 1.0))
+
+
+static func _grande_lame(st: SurfaceTool) -> void:
+	for x: Array in [[0.0, 0.0, 4.6, 1.0], [-0.42, 0.35, 3.1, 0.7], [0.40, -0.25, 2.4, 0.6]]:
+		var h: float = x[2]
+		var l: float = x[3]
+		var a := Vector3(x[0], 0, x[1])
+		var bords: Array = [[-0.2, -0.30, 0.30], [h * 0.35, -0.38, 0.52], [h * 0.7, 0.0, 0.78], [h, 0.86, 0.92]]
+		for k in 3:
+			var p: Array = bords[k]
+			var q: Array = bords[k + 1]
+			Maille.prisme(st, [a + Vector3(0, p[0], p[1] * l), a + Vector3(0, p[0], p[2] * l), a + Vector3(0, q[0], q[2] * l), a + Vector3(0, q[0], q[1] * l)],
+				Vector3(0.055 - k * 0.012, 0, 0), _c([0.0, 0.25, 0.9][k], 0.95))
+
+
+## Cristallisation : branches droites, angles de 60 degrés.
+static func _verre(st: SurfaceTool, a: Vector3, dir: Vector3, l: float, r: float, reste: int, tour: float) -> void:
+	var b := a + dir * l
+	_branche(st, a, b, r, r * 0.8, _c(0.25 + 0.2 * (2 - reste), 0.9), 6)
+	if reste == 0:
+		_branche(st, b, b + dir * r * 3.5, r * 0.8, 0.0, _c(1.0, 1.0, true), 6)
+		return
+	_verre(st, b, dir, l * 0.62, r * 0.7, 0, tour)
+	var x := dir.cross(Vector3.RIGHT if absf(dir.x) < 0.8 else Vector3.BACK).normalized()
+	for k in 3:
+		var cote := x.rotated(dir, tour + k * TAU / 3.0)
+		_verre(st, a + dir * l * (0.62 + 0.16 * k), (dir * 0.5 + cote * 0.866).normalized(), l * 0.55, r * 0.62, reste - 1, tour + 1.0)
+
+
+static func _arbre_verre(st: SurfaceTool) -> void:
+	_verre(st, Vector3.ZERO, Vector3.UP, 2.2, 0.20, 2, 0.4)
+
+
+static func _brins_verre(st: SurfaceTool) -> void:
+	for x: Array in [[0.0, 0.0, 1.0], [0.22, 0.1, 0.6], [-0.16, 0.2, 0.75], [0.05, -0.24, 0.45]]:
+		var a := Vector3(x[0], -0.05, x[1])
+		var b := a + Vector3(0, x[2], 0)
+		_branche(st, a, b, 0.05, 0.05, _c(0.3, 0.95), 4)
+		_branche(st, b, b + Vector3(0, 0.14, 0), 0.05, 0.0, _c(1.0, 1.0, true), 4)
+
+
+## Fractale : la même plante à toutes les tailles.
+static func _rameau(st: SurfaceTool, a: Vector3, dir: Vector3, l: float, reste: int) -> void:
+	var b := a + dir * l
+	_branche(st, a, b, l * 0.10, l * 0.055, _c(0.12 * (3 - reste), 0.85), 4)
+	if reste == 0:
+		_branche(st, b, b + dir * l * 0.5, l * 0.30, 0.0, _c(1.0, 1.0), 4)
+		return
+	var x := dir.cross(Vector3.RIGHT if absf(dir.x) < 0.8 else Vector3.BACK).normalized()
+	for k in 3:
+		_rameau(st, b, (dir * 0.62 + x.rotated(dir, k * TAU / 3.0 + reste) * 0.78).normalized(), l * 0.62, reste - 1)
+	_rameau(st, b, dir, l * 0.62, reste - 1)
+
+
+static func _arbre_fractal(st: SurfaceTool) -> void:
+	_rameau(st, Vector3(0, -0.1, 0), Vector3.UP, 1.9, 2)
+
+
+static func _petite_fractale(st: SurfaceTool) -> void:
+	_rameau(st, Vector3(0, -0.03, 0), Vector3.UP, 0.42, 1)
+
+
+static func _pyramides(st: SurfaceTool) -> void:
+	_pyramide(st, Vector3(0, -0.3, 0), 1.1, 2)
+
+
+static func _pyramide(st: SurfaceTool, c: Vector3, l: float, reste: int) -> void:
+	Maille.tour(st, c, [[0.0, l, l], [l * 0.55, l * 0.55, l * 0.55]], _c(0.4 * (2 - reste) + 0.1, 0.95), 5)
+	if reste == 0:
+		return
+	_pyramide(st, c + Vector3(0, l * 0.55, 0), l * 0.42, reste - 1)
+	for k in 5:
+		_pyramide(st, c + Vector3(cos(k * TAU / 5.0), 0, sin(k * TAU / 5.0)) * l * 0.82, l * 0.36, 0)
+
+
+## Roche vivante : poils, vrilles et pores.
+static func _poils(st: SurfaceTool) -> void:
+	for i in 7:
+		var an := i * 2.4
+		var a := Vector3(cos(an), 0, sin(an)) * 0.09 * sqrt(i)
+		var dir := Vector3(cos(an), 0, sin(an))
+		var h := 0.9 + 0.35 * sin(i * 5.0)
+		var b := a + Vector3(0, h * 0.7, 0) + dir * 0.10
+		_branche(st, a, b, 0.030, 0.022, _c(0.1, 0.85), 3)
+		_branche(st, b, b + Vector3(0, h * 0.25, 0) + dir * 0.32, 0.022, 0.0, _c(0.8, 1.0), 3)
+
+
+static func _vrille(st: SurfaceTool) -> void:
+	var a := Vector3(0, -0.2, 0)
+	for i in 15:
+		var t := (i + 1) / 15.0
+		# Monte, puis s'enroule sur elle-même.
+		var an := maxf(t - 0.42, 0.0) * 13.0
+		var r := 0.95 * (1.25 - t)
+		var b := Vector3(0.25 * sin(t * 5.0), t / 0.42 * 2.9, 0) if t <= 0.42 else Vector3(0.25 * sin(2.1) + 0.79 - cos(an) * r * 1.0, 2.9 + sin(an) * r, (t - 0.42) * 0.5)
+		_branche(st, a, b, lerpf(0.32, 0.07, t), lerpf(0.30, 0.05, t), _c(t * 0.7, 0.9), 5)
+		a = b
+	Maille.tour(st, a, [[-0.16, 0.07, 0.07], [0.0, 0.2, 0.2], [0.16, 0.07, 0.07]], _c(1.0, 1.0, true), 5)
+
+
+static func _pore(st: SurfaceTool) -> void:
+	Maille.tour(st, Vector3.ZERO, [[-0.3, 1.15, 1.0], [0.25, 0.95, 0.85], [0.62, 0.55, 0.5]], _c(0.3, 0.95), 7)
+	Maille.tour(st, Vector3.ZERO, [[0.58, 0.52, 0.47], [0.74, 0.40, 0.36]], _c(1.0, 1.0), 7)
+	Maille.tour(st, Vector3.ZERO, [[0.73, 0.28, 0.25], [0.75, 0.27, 0.24]], _c(0.0, 0.25), 7)

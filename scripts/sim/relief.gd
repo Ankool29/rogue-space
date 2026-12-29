@@ -30,6 +30,7 @@ var _colline := FastNoiseLite.new()
 var _detail := FastNoiseLite.new()
 var _cellule := FastNoiseLite.new()  # cratères, aiguilles, failles
 var _plaque := FastNoiseLite.new()  # hauteur propre à chaque plaque
+var anomalie: Anomalie  # null sur une planète ordinaire
 
 
 func _init(m: Monde) -> void:
@@ -55,6 +56,9 @@ func _init(m: Monde) -> void:
 	elif m.forme == Monde.AIGUILLES:
 		_cellule.frequency = f / 150.0
 		_plaque.frequency = f / 150.0
+	if m.anomalie != Monde.AUCUNE:
+		anomalie = Anomalie.new(m)
+		anomalie.preparer(_ordinaire)
 	# Mesure : niveau de la mer et bandes de couleur, quelle que soit la forme.
 	var t := PackedFloat32Array()
 	for i in 4000:
@@ -65,7 +69,7 @@ func _init(m: Monde) -> void:
 	if m.liquide != Monde.SEC:
 		mer = t[int(m.part_mer * 4000.0)]
 	bas = maxf(t[0], mer) - 25.0
-	haut = t[-1] + 45.0
+	haut = t[-1] + (45.0 if anomalie == null else 130.0)
 	var terre := t.slice(int(m.part_mer * 4000.0) if m.liquide != Monde.SEC else 0)
 	var n := terre.size()
 	niveaux = Vector4(terre[int(n * 0.10)], terre[int(n * 0.52)], terre[int(n * 0.80)], terre[int(n * 0.965)])
@@ -81,7 +85,10 @@ func _regler(b: FastNoiseLite, graine: int, freq: float, fractale: int, octaves:
 
 ## Altitude du sol ou du liquide (m) dans la direction unitaire d.
 func hauteur(d: Vector3) -> float:
-	var h := brut(d)
+	return _surface(d, brut(d))
+
+
+func _surface(d: Vector3, h: float) -> float:
 	if h >= mer:
 		return h
 	return mer + (_detail.get_noise_3dv(d * rayon) * 0.15 if monde.liquide == Monde.BANQUISE else 0.0)
@@ -102,6 +109,22 @@ func fond_vivant(d: Vector3) -> float:
 
 ## Relief sans la mer.
 func brut(d: Vector3) -> float:
+	return _tout(d).x
+
+
+## (relief sans la mer, étrangeté, motif, creux) : voir Anomalie.
+func _tout(d: Vector3) -> Vector4:
+	var t := Vector4(_ordinaire(d), 0, 0, 0) if anomalie == null else anomalie.calculer(d, _ordinaire(d))
+	t.x += _detail.get_noise_3dv(d * rayon) * 0.8
+	return t
+
+
+## 0 sur un sol ordinaire, 1 en pleine anomalie.
+func etrangete(d: Vector3) -> float:
+	return 0.0 if anomalie == null else _tout(d).y
+
+
+func _ordinaire(d: Vector3) -> float:
 	var p := d * rayon
 	var amp := monde.amplitude
 	var c := _continent.get_noise_3dv(p)
@@ -152,7 +175,7 @@ func brut(d: Vector3) -> float:
 	if monde.monts > 0.0 and m > 0.0 and monde.forme != Monde.PICS:
 		var k := _crete.get_noise_3dv(p) * 0.5 + 0.5
 		h += m * k * k * 210.0 * monde.monts
-	return h * _petit + _detail.get_noise_3dv(p) * 0.8
+	return h * _petit
 
 
 ## Terrain sec et plat le plus proche de d, en cherchant en spirale.
@@ -249,11 +272,15 @@ func morceau(face: int, niveau: int, x: int, y: int) -> Dictionary:
 	uv.resize(cote * cote)
 	var fond := PackedVector2Array()  # profondeur du liquide
 	fond.resize(cote * cote)
+	var signe := PackedColorArray()  # étrangeté, motif, creux
+	signe.resize(cote * cote)
 	for j in cote:
 		for i in cote:
 			var d := direction(face, (x * N + i) * pas - 1.0, (y * N + j) * pas - 1.0)
-			pts[j * cote + i] = d * (rayon + hauteur(d)) - centre
-			fond[j * cote + i] = Vector2(profondeur(d) if mer > -1.0e8 else 0.0, 0.0)
+			var t := _tout(d)
+			pts[j * cote + i] = d * (rayon + _surface(d, t.x)) - centre
+			fond[j * cote + i] = Vector2(maxf(mer - t.x, 0.0) if mer > -1.0e8 and monde.liquide != Monde.BANQUISE else 0.0, 0.0)
+			signe[j * cote + i] = Color(t.y, t.z, t.w)
 			uv[j * cote + i] = Vector2(teinte(d), fposmod(sin(i * 12.99 + j * 78.23 + x * 3.7 + y * 9.1) * 437.5, 1.0))
 	var portee := 1.0e9
 	if niveau > 0:
@@ -280,9 +307,10 @@ func morceau(face: int, niveau: int, x: int, y: int) -> Dictionary:
 		pts.append(pts[k] + bas)
 		uv.append(uv[k])
 		fond.append(fond[k])
+		signe.append(signe[k])
 		for q in 4:
 			ecart.append(ecart[k * 4 + q])
-	return {"pts": pts, "uv": uv, "fond": fond, "ecart": ecart, "centre": centre}
+	return {"pts": pts, "uv": uv, "fond": fond, "ecart": ecart, "signe": signe, "centre": centre}
 
 
 func taille(niveau: int) -> float:

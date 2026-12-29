@@ -15,6 +15,7 @@ Godot **4.8-stable**, rendu Mobile, GDScript. Le joueur développe et teste uniq
 - `scripts/sim/systeme.gd` : soleil, orbites, rotation, changement de repère, guidage de la propulsion.
 - `scripts/sim/climat.gd` : température locale, gel et dégel, éclipses, marées, vent, pesanteur (`relief.climat`). `eruption.gd` : colères de l'étoile.
 - `scripts/sim/relief.gd` : forme de la planète depuis une graine, tableaux des morceaux, sol de contact.
+- `scripts/sim/anomalie.gd` : relief étrange (magnétique, cristalline, fractale, vivante) posé sur le relief ordinaire ; `alveoles.gd` : réseau hexagonal sur la sphère. Couleurs et flore : `Monde._etrangete`. Lois : `docs/ETAPE6.md`.
 - `scripts/sim/vol.gd` : pilotage, gravité, contact au sol. Aucun affichage, coordonnées de planète.
 - `scripts/sim/marche.gd` : astronaute à pied (marche, saut, glissade, obstacles).
 - `scripts/sim/survie.gd`, `meteo.gd` : réserves (oxygène, chaleur, santé, carburant) et cycle des tempêtes.
@@ -39,6 +40,6 @@ Godot **4.8-stable**, rendu Mobile, GDScript. Le joueur développe et teste uniq
 ## Vérifier
 - `timeout 180 godot --headless --import --path . < /dev/null`
 - `timeout 300 godot --headless --path . -s res://tools/verif.gd < /dev/null` doit finir par `RESULTAT echecs=0`
-- Images : `tools/planche.sh sortie.png` ; planètes : `… res://tools/captures.tscn -- univers`, voyage complet : `-- voyage`, 30 planètes : `-- galerie`, phénomènes : `-- genese`
+- Images : `tools/planche.sh sortie.png` ; planètes : `… res://tools/captures.tscn -- univers`, voyage complet : `-- voyage`, 30 planètes : `-- galerie`, phénomènes : `-- genese`, anomalies : `-- anomalies` (`a3` une seule, `r5` en sauter 5)
 - Une étape = une branche `claude/etape-N` et une pull request, qui publie un APK d'essai : https://github.com/Ankool29/rogue-space/releases/download/essai/rogue-space.apk
 - Chaque push sur `main` vérifie puis publie l'APK : https://github.com/Ankool29/rogue-space/releases/download/latest/rogue-space.apk

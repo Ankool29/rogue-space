@@ -73,6 +73,7 @@ static func tuile(relief: Relief, k: Vector3i) -> Dictionary:
 		var coin := relief.bosquet(d)
 		var p_touffe: float = parts[TOUFFE] * m.densite
 		var p_arbre: float = parts[ARBRE] * m.densite * bosquet
+		var bizarre := relief.anomalie != null and relief.etrangete(d) > 0.35 + 0.3 * nuance
 		var sorte := -1
 		if h > relief.niveaux.w:
 			sorte = ROCHER if tirage < parts[ROCHER] * 1.6 else -1
@@ -87,6 +88,10 @@ static func tuile(relief: Relief, k: Vector3i) -> Dictionary:
 			var froid := absf(relief.climat.moyenne(d) - maxf(h, 0.0) * m.t_altitude - m.t_vie)
 			if froid > 13.0 + 13.0 * grand or tirage > 0.9 - sec * 0.35:
 				continue
+		if m.anomalie != Monde.AUCUNE and sorte > ROCHER and m.force < 2:
+			# Flore étrange dans les zones étranges seulement, ordinaire ailleurs.
+			var arbre := sorte == ARBRE or sorte == ARBRE_2
+			sorte = (ARBRE if arbre else TOUFFE) if bizarre else (ARBRE_2 if arbre else TOUFFE_2)
 		if sorte < 0:
 			continue
 		var s := 1.0
@@ -99,8 +104,18 @@ static func tuile(relief: Relief, k: Vector3i) -> Dictionary:
 				s = 0.6 + 0.8 * grand
 			ARBRE, ARBRE_2:
 				s = (0.7 + 1.0 * grand * grand) * m.taille_arbre
+				if m.anomalie == Monde.FRACTALE and sorte == ARBRE:
+					s *= 0.4 + 3.6 * pow(nuance, 5.0)  # de l'arbuste au géant, même forme
 				enfonce = 0.25 * s
 		var base := Basis(Quaternion(Vector3.UP, d)) * Basis(Vector3.UP, tour)
+		if m.anomalie == Monde.MAGNETIQUE and sorte in [TOUFFE, ARBRE]:
+			# Lames alignées sur le champ.
+			var b0 := relief.anomalie.champ(d)
+			var plat := b0 - d * b0.dot(d)
+			if plat.length_squared() > 0.001:
+				var y := (d + plat * 0.35).normalized()
+				var x := y.cross(plat).normalized()
+				base = Basis(x, y, x.cross(y))
 		var o := d * (relief.rayon + h - enfonce)
 		var b := base.scaled_local(Vector3(s, s * (0.75 + 0.5 * nuance), s))
 		var c := 0.82 + 0.36 * nuance

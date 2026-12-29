@@ -1,6 +1,6 @@
 # Étape 6 : anomalies
 
-Statut : Proposée (aucun code avant validation du joueur)
+Statut : En cours (validée le 2026-12-29)
 
 **Objectif :** deviner la loi étrange d'une planète en regardant son paysage.
 
@@ -24,7 +24,7 @@ L'anomalie est une cause de plus dans la genèse (`Monde`), comme la masse ou l'
 - Lave : les orgues rougeoient dans leurs joints, les aiguilles magnétiques sortent de la lave.
 - Gel : cristaux de glace, îles à stalactites, roche vivante engourdie qui ne respire plus.
 - Eau : orgues en gradins dans la mer, cascades figées sous les îles.
-- Sans air : pas de flore, la géologie seule porte l'anomalie.
+- Sans air : flore clairsemée et minérale, la géologie porte l'anomalie.
 
 ## Ce que dit la vraie physique
 - Un liquide magnétique se hérisse de pointes en réseau hexagonal quand le champ dépasse un seuil ; pesanteur et tension de surface s'y opposent. Donc : pointes plus hautes si la pesanteur est faible. https://arxiv.org/pdf/1101.3742
@@ -40,7 +40,7 @@ L'anomalie est une cause de plus dans la genèse (`Monde`), comme la masse ou l'
 - Un champ magnétique (axe propre à la planète) donne l'orientation à la géologie, à la flore et aux aurores.
 
 ## Livraison en deux APK d'essai
-- **A :** magnétisme, cristallisation, fractale, roche vivante, sans arches ni géodes.
+- **A (codé, à essayer) :** magnétisme, cristallisation, fractale, roche vivante, sans arches ni géodes.
 - **B :** pesanteur inversée, surfaces au-dessus du sol, arches et géodes.
 
 ## Hors étape

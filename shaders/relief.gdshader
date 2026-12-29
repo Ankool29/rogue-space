@@ -37,6 +37,15 @@ uniform vec3 lune;
 uniform float marees = 0.0;
 uniform vec3 camera_ref; // caméra ramenée au-dessus du rayon moyen, voir planete.gd
 
+// Anomalie : 0 aucune, 1 magnétique, 2 cristalline, 3 fractale, 4 vivante (Monde)
+uniform int etrange = 0;
+uniform vec3 etr_a;
+uniform vec3 etr_b;
+uniform vec3 etr_creux;
+uniform vec3 etr_lueur;
+uniform float souffle = 0.0; // respiration, nulle près de la caméra
+
+varying vec3 signe; // étrangeté, motif, creux
 varying vec3 haut;
 varying float altitude;
 varying float teinte;
@@ -68,6 +77,13 @@ void vertex() {
 	fond = creux_ici - baisse;
 	mouille = smoothstep(0.05, 0.5, creux_ici);
 	altitude = length(p) - own_rayon;
+	signe = COLOR.rgb;
+	if (souffle > 0.0) {
+		// Même déplacement pour deux morceaux voisins : pas de trou.
+		float monte = souffle * (0.5 + 0.5 * sin(TIME * 0.8 + dot(corps, vec3(7.0, 5.0, 9.0)))) * smoothstep(60.0, 420.0, e) * smoothstep(mer + 2.0, mer + 12.0, altitude);
+		p += haut * monte;
+		VERTEX += corps * monte;
+	}
 	teinte = UV.x;
 	lieu = p;
 	grain = (UV.y - 0.5) * 0.16 * (1.0 - smoothstep(80.0, 330.0, e));
@@ -129,10 +145,18 @@ void fragment() {
 	c = mix(c, roche, smoothstep(niveaux.z - w, niveaux.z + w, a));
 	c = mix(c, neige, smoothstep(niveaux.w - w, niveaux.w + w, a) * smoothstep(0.62, 0.78, plat));
 	c = mix(roche, c, smoothstep(0.70, 0.86, plat));
+	float bizarre = 0.0;
+	if (etrange > 0) {
+		bizarre = signe.x;
+		vec3 x = mix(etr_a, etr_b, clamp(signe.y, 0.0, 1.0));
+		if (etrange == 1) { x = mix(etr_a, etr_b, smoothstep(0.55, 0.9, plat) * 0.8 * (1.0 - smoothstep(0.0, 0.25, signe.y))); }
+		x = mix(x, etr_creux, signe.z);
+		c = mix(c, x * (0.85 + 0.3 * teinte), bizarre * 0.92);
+	}
 	if (givre) {
 		// Neige là où il gèle en moyenne : pôles, sommets, face sombre.
 		float neigeux = smoothstep(-4.0, -10.0, t_sol + (teinte - 0.5) * 9.0) * smoothstep(0.60, 0.80, plat);
-		c = mix(c, vec3(0.88, 0.91, 0.96), neigeux * 0.94);
+		c = mix(c, vec3(0.88, 0.91, 0.96), neigeux * (0.94 - 0.5 * bizarre));
 	}
 	vec3 lueur = vec3(0.0);
 	if (liquide > 0 && liquide < 4) { c *= 1.0 - 0.35 * mouille; }
@@ -175,6 +199,14 @@ void fragment() {
 		}
 	}
 	c *= 1.0 + grain;
+	if (bizarre > 0.0 && etrange < 3) {
+		// Reflets de métal ou de cristal : chaque facette s'allume d'un coup.
+		vec3 vue = mat3(INV_VIEW_MATRIX) * VIEW;
+		float eclat = pow(max(dot(reflect(-vue, nm), own_soleil), 0.0), etrange == 1 ? 12.0 : 26.0);
+		float ras = pow(1.0 - clamp(dot(vue, nm), 0.0, 1.0), 4.0);
+		lueur += (own_plein * eclat * (etrange == 1 ? 0.30 : 0.75) + (etr_b * 0.25 + own_beta * 40.0) * ras) * jour * bizarre;
+	}
+	lueur += etr_lueur * signe.z * bizarre * (0.75 + 0.25 * sin(TIME * 0.6 + lieu.x * 0.02 + lieu.z * 0.03));
 
 	vec3 ambiance = mix(vec3(0.030, 0.038, 0.075), vec3(0.20, 0.25, 0.34), jour) * (0.72 + 0.28 * plat);
 	ALBEDO = c * passe;
