@@ -60,12 +60,25 @@ static func tuile(relief: Relief, k: Vector3i) -> Dictionary:
 		var nuance := hasard.randf()
 		var d := Relief.direction(k.x, u, v)
 		var h := relief.hauteur_sol(d, false)
+		var pend := false  # sous une île, la tête en bas
+		var ile := false
+		if relief.structures:
+			var bornes := relief.structures.bornes(d)
+			if m.anomalie != Monde.INVERSEE:
+				if bornes.y > h:
+					continue
+			elif bornes.y > -INF and nuance > 0.25:
+				ile = nuance > 0.5
+				pend = not ile
+				h = bornes.y if ile else bornes.x
 		if h < relief.mer + 0.6 and not (m.liquide == Monde.BANQUISE and tirage < 0.03):
 			continue
 		# Pente approchée : on saute les parois.
 		var t := d.cross(Vector3.UP if absf(d.y) < 0.9 else Vector3.RIGHT).normalized()
 		var w := d.cross(t)
 		var pente := Vector2(relief.hauteur((d + t * (2.0 / relief.rayon)).normalized()) - h, relief.hauteur((d + w * (2.0 / relief.rayon)).normalized()) - h).length() * 0.5
+		if ile or pend:
+			pente = 0.0
 		if pente > 0.75:
 			continue
 		var sec := relief.teinte(d)
@@ -73,8 +86,11 @@ static func tuile(relief: Relief, k: Vector3i) -> Dictionary:
 		var coin := relief.bosquet(d)
 		var p_touffe: float = parts[TOUFFE] * m.densite
 		var p_arbre: float = parts[ARBRE] * m.densite * bosquet
+		var bizarre := relief.anomalie != null and relief.etrangete(d) > 0.35 + 0.3 * nuance
 		var sorte := -1
-		if h > relief.niveaux.w:
+		if pend:
+			sorte = TOUFFE if tirage < 0.55 else (ARBRE if tirage < 0.70 else -1)
+		elif h > relief.niveaux.w and not ile:
 			sorte = ROCHER if tirage < parts[ROCHER] * 1.6 else -1
 		elif tirage < parts[ROCHER]:
 			sorte = ROCHER
@@ -82,11 +98,17 @@ static func tuile(relief: Relief, k: Vector3i) -> Dictionary:
 			sorte = ARBRE if coin > 0.0 else ARBRE_2
 		elif tirage < parts[ROCHER] + p_arbre + p_touffe:
 			sorte = TOUFFE if coin + (nuance - 0.5) * 0.3 > 0.0 else TOUFFE_2
-		if sorte > ROCHER and m.vie > 0.1:
+		if m.anomalie == Monde.INVERSEE and not pend and sorte == TOUFFE:
+			sorte = TOUFFE_2  # les racines pendent, elles ne poussent pas au sol
+		if sorte > ROCHER and m.vie > 0.1 and not pend:
 			# Chaque plante a son climat : lisière en altitude, vers les pôles et vers la nuit.
-			var froid := absf(relief.climat.moyenne(d) - maxf(h, 0.0) * m.t_altitude - m.t_vie)
+			var froid := absf(relief.climat.moyenne(d) - maxf(minf(h, relief.niveaux.w), 0.0) * m.t_altitude - m.t_vie)
 			if froid > 13.0 + 13.0 * grand or tirage > 0.9 - sec * 0.35:
 				continue
+		if m.anomalie != Monde.AUCUNE and m.anomalie != Monde.INVERSEE and sorte > ROCHER and m.force < 2:
+			# Flore étrange dans les zones étranges seulement, ordinaire ailleurs.
+			var arbre := sorte == ARBRE or sorte == ARBRE_2
+			sorte = (ARBRE if arbre else TOUFFE) if bizarre else (ARBRE_2 if arbre else TOUFFE_2)
 		if sorte < 0:
 			continue
 		var s := 1.0
@@ -99,13 +121,32 @@ static func tuile(relief: Relief, k: Vector3i) -> Dictionary:
 				s = 0.6 + 0.8 * grand
 			ARBRE, ARBRE_2:
 				s = (0.7 + 1.0 * grand * grand) * m.taille_arbre
+				if m.anomalie == Monde.FRACTALE and sorte == ARBRE:
+					s *= 0.4 + 3.6 * pow(nuance, 5.0)  # de l'arbuste au géant, même forme
 				enfonce = 0.25 * s
 		var base := Basis(Quaternion(Vector3.UP, d)) * Basis(Vector3.UP, tour)
+		if m.anomalie == Monde.MAGNETIQUE and sorte in [TOUFFE, ARBRE]:
+			# Lames alignées sur le champ.
+			var b0 := relief.anomalie.champ(d)
+			var plat := b0 - d * b0.dot(d)
+			if plat.length_squared() > 0.001:
+				var y := (d + plat * 0.35).normalized()
+				var x := y.cross(plat).normalized()
+				base = Basis(x, y, x.cross(y))
+		if pend:
+			base = Basis(Quaternion(Vector3.UP, -d)) * Basis(Vector3.UP, tour)
+			enfonce = -enfonce - 0.3
+			s *= 2.2 if sorte == TOUFFE else 1.0
+		elif m.anomalie == Monde.INVERSEE and sorte == ROCHER and (bizarre or m.force == 2) and nuance > 0.62:
+			enfonce = -(2.5 + 60.0 * (nuance - 0.62))  # blocs suspendus
+			s *= 1.5
 		var o := d * (relief.rayon + h - enfonce)
 		var b := base.scaled_local(Vector3(s, s * (0.75 + 0.5 * nuance), s))
 		var c := 0.82 + 0.36 * nuance
 		tampons[sorte].append_array([b.x.x, b.y.x, b.z.x, o.x, b.x.y, b.y.y, b.z.y, o.y, b.x.z, b.y.z, b.z.z, o.z,
 			c, c * (0.92 + 0.16 * grand), c, 1.0])
+		if pend or enfonce < -2.0:
+			continue
 		if sorte == ROCHER and s > 0.45:
 			obstacles.append(Vector4(o.x, o.y, o.z, s * 0.9))
 		elif sorte == ARBRE or sorte == ARBRE_2:

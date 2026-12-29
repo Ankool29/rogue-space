@@ -118,7 +118,7 @@ func pas(dt: float) -> void:
 	if pose:
 		vit = Vector3.ZERO
 		if gaz < 0.58 or not peut_decoller:
-			if relief.monde.marees > 0.0 and relief.profondeur(pos.normalized()) > 0.0:
+			if relief.monde.marees > 0.0 and relief.profondeur(pos.normalized()) > 0.0 and not relief.perche(pos):
 				_poser(_sous_les_pieds())  # flotte avec la marée
 			return
 		pose = false
@@ -132,7 +132,10 @@ func pas(dt: float) -> void:
 	else:
 		_croisiere(dt, avant_haut)
 	vit += vent * dt
+	var place := pos
 	pos += vit * dt
+	if relief.structures and _heurter(place):
+		return
 	# Le nez suit la courbure de la planète, de moins en moins en s'éloignant.
 	var haut := pos.normalized()
 	var axe := avant_haut.cross(haut)
@@ -143,6 +146,22 @@ func pas(dt: float) -> void:
 	_mesurer()
 	if alt_sol < 12.0:
 		_toucher()
+
+
+## Choc contre le dessous ou le flanc d'une île, d'une arche, d'une géode.
+func _heurter(place: Vector3) -> bool:
+	if pos.length() - relief.rayon > relief.haut or relief.perche(pos) or not relief.dans(pos, 2.5):
+		return false
+	if vit.length() > 22.0:
+		_rater(vit.length())
+		return true
+	if relief.perche(place) or relief.dans(place, 2.5):
+		return false  # déjà au contact : on laisse sortir
+	pos = place
+	vit *= -0.35
+	contact.emit("frotte", 1.0)
+	_mesurer()
+	return true
 
 
 func _croisiere(dt: float, haut: Vector3) -> void:
@@ -167,7 +186,7 @@ func _croisiere(dt: float, haut: Vector3) -> void:
 	if alt < relief.haut + 150.0:
 		var futur := pos + vit * 1.1
 		var d := futur.normalized()
-		var marge := futur.length() - relief.rayon - relief.hauteur(d)
+		var marge := futur.length() - relief.rayon - (relief.hauteur(d) if relief.structures == null else relief.sous(futur))
 		if marge < 14.0 and avant.dot(haut) < 0.5:
 			aide = true
 			base = base.rotated(base.x, clampf((14.0 - marge) / 25.0, 0.0, 1.0) * 1.0 * dt)
@@ -208,15 +227,15 @@ func _mesurer() -> void:
 	if alt > relief.haut + 300.0:
 		alt_sol = alt - relief.hauteur(pos.normalized()) - Reglages.PIEDS.y
 	else:
-		alt_sol = alt - relief.hauteur_sol(pos.normalized()) - Reglages.PIEDS.y
+		alt_sol = alt - relief.sous(pos) - Reglages.PIEDS.y
 
 
 ## Points du sol sous les quatre pieds.
 func _sous_les_pieds() -> PackedVector3Array:
 	var t := PackedVector3Array()
 	for s: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
-		var d := (pos + base.x * s.x * Reglages.PIEDS.x + base.z * s.y * Reglages.PIEDS.z).normalized()
-		t.append(d * (relief.rayon + relief.hauteur_sol(d)))
+		var p := pos + base.x * s.x * Reglages.PIEDS.x + base.z * s.y * Reglages.PIEDS.z
+		t.append(p.normalized() * (relief.rayon + relief.sous(p)))
 	return t
 
 
@@ -247,7 +266,7 @@ func _toucher() -> void:
 		return
 	var n := _normale(sol)
 	var vn := -vit.dot(n)
-	if relief.monde.liquide == Monde.LAVE and relief.fond_vivant(haut) > 0.3:
+	if relief.monde.liquide == Monde.LAVE and relief.fond_ici(pos) > 0.3:
 		_rater(vn, true)
 		return
 	if vn < 0.0:
@@ -285,7 +304,7 @@ func ramener_au_sol() -> void:
 func _rater(vn: float, lave := false) -> void:
 	# Sans carburant, on ne pourrait pas choisir un meilleur endroit : on le choisit ici.
 	var haut := relief.zone_plate(pos) if panne or lave else pos.normalized()
-	pos = haut * (relief.rayon + relief.hauteur_sol(haut) + 45.0)
+	pos = haut * (relief.rayon + relief.sommet(haut) + 45.0)
 	base = _horizontale(haut, -base.z)
 	vit = Vector3.ZERO
 	train = true

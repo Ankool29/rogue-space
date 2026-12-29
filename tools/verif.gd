@@ -15,7 +15,7 @@ func ok(cond: bool, nom: String) -> void:
 
 
 func _initialize() -> void:
-	for f in ["main", "reglages", "sim/monde", "sim/systeme", "sim/relief", "sim/vol", "sim/marche", "sim/semis", "sim/meteo", "sim/climat", "sim/eruption", "sim/survie", "rendu/maille", "rendu/astronaute", "rendu/decor", "rendu/flore", "rendu/planete", "rendu/vaisseau", "interface/tableau"]:
+	for f in ["main", "reglages", "sim/monde", "sim/alveoles", "sim/structures", "sim/anomalie", "sim/systeme", "sim/relief", "sim/vol", "sim/marche", "sim/semis", "sim/meteo", "sim/climat", "sim/eruption", "sim/survie", "rendu/maille", "rendu/astronaute", "rendu/decor", "rendu/flore", "rendu/planete", "rendu/vaisseau", "interface/tableau", "interface/sonde"]:
 		var s: GDScript = load("res://scripts/%s.gd" % f)
 		ok(s != null and s.can_instantiate(), "script " + f)
 	var systeme := Systeme.new(Reglages.GRAINE)
@@ -34,6 +34,7 @@ func _initialize() -> void:
 	_survie(relief)
 	_univers()
 	_voyage(systeme)
+	_anomalies()
 	print("RESULTAT echecs=%d" % echecs)
 	quit(1 if echecs else 0)
 
@@ -594,3 +595,155 @@ func _voyage(s: Systeme) -> void:
 				bas = minf(bas, v.alt_sol)
 			if bas < 250.0:
 				ok(false, "  arrivée trop basse : %.0f m du sol" % bas)
+
+
+## Étape 6 : fréquence, et chaque anomalie praticable à chaque force.
+func _anomalies() -> void:
+	var compte := {}
+	var total := 0
+	var sans := 0
+	var depart := 0
+	for g in 100:
+		var s := Systeme.new(g * 7919 + 1)
+		var n := 0
+		for m in s.mondes:
+			total += 1
+			if m.anomalie != Monde.AUCUNE:
+				n += 1
+				compte[m.anomalie] = compte.get(m.anomalie, 0) + 1
+		sans += int(n == 0)
+		depart += int(s.mondes[s.depart].anomalie != Monde.AUCUNE)
+	var somme: int = compte.values().reduce(func(a: int, b: int) -> int: return a + b, 0)
+	print("       anomalies : ", compte, ", ", somme, " sur ", total)
+	ok(sans == 0 and depart == 0 and compte.size() == 5, "au moins une planète étrange par système, jamais au départ")
+	ok(somme > total * 0.18 and somme < total * 0.36, "planètes étranges : %d %%" % (somme * 100 / total))
+	for a in range(1, 6):
+		for f in 3:
+			var pire := 100
+			var hmax := 0.0
+			var zone := 0.0
+			var cree := 0.0
+			var cout := 0.0
+			var dehors := 0
+			for g in 4:
+				var m := Monde.new({"lune": g == 3, "eclairement": [1.0, 2.0, 0.4, 0.8][g], "anomalie": a, "force": f}, 500 + g * 31)
+				var t := Time.get_ticks_usec()
+				var r := Relief.new(m)
+				cree = maxf(cree, (Time.get_ticks_usec() - t) / 1000.0)
+				t = Time.get_ticks_usec()
+				for i in 4:
+					r.morceau(i, 4, 3 * i, 5)
+				cout = maxf(cout, (Time.get_ticks_usec() - t) / 4000.0)
+				var x := _mesure(r)
+				pire = mini(pire, x[0])
+				hmax = maxf(hmax, x[1])
+				dehors += x[2]
+				for k in 500:
+					zone += r.etrangete(Vector3(sin(k * 1.7), cos(k * 2.3), sin(k * 0.9 + 1.0)).normalized()) / 2000.0
+				if g == 1 and f == 2:
+					R = r.rayon
+					_raccords(r)
+			ok(pire >= 6 and dehors <= 3, "anomalie %d force %d : posable %d %%, étrange %.0f %%, haut %.0f m, création %.0f ms, morceau %.1f ms, hors bornes %d" % [a, f, pire, zone * 100.0, hmax, cree, cout, dehors])
+	for a in range(1, 6):
+		_marcheur(a)
+	_perchoirs()
+
+
+## À pied, posé n'importe où en zone étrange : jamais sous le sol, rarement prisonnier.
+func _marcheur(a: int) -> void:
+	var prison := 0
+	var lieux := 0
+	var sous := 0.0
+	for g in 2:
+		var r := Relief.new(Monde.new({"eclairement": 1.0, "anomalie": a, "force": 2 - g}, 540 + g * 31))
+		var m := Marche.new(r, Vol.new(r, r.zone_plate(DEPART)))
+		for k in 1500:
+			var d := Vector3(sin(k * 1.7), cos(k * 2.3), sin(k * 0.9 + 1.0)).normalized()
+			if lieux >= 20 * (g + 1):
+				break
+			if r.etrangete(d) < 0.7 or r.profondeur(d) > 0.0:
+				continue
+			lieux += 1
+			var libre := false
+			for cap in 6:
+				m.sortir()
+				m.pos = d * (r.rayon + r.hauteur_sol(d) + 0.1)
+				m.avant = Marche._plat(Vector3(sin(cap * 1.05 + k), cos(cap * 2.1), cos(cap * 1.05 + k)), d)
+				var depart := m.pos
+				for i in 60 * 14:
+					m.manche = Vector2(0, 1)
+					m.saut = i % 50 == 0
+					m.pas(1.0 / 60.0, PackedVector4Array())
+					sous = minf(sous, m.pos.length() - r.rayon - r.hauteur_sol(m.pos.normalized()))
+				if m.pos.distance_to(depart) > 35.0:
+					libre = true
+					break
+			prison += int(not libre)
+	ok(sous > -0.6 and prison <= lieux / 10, "anomalie %d à pied : prisonnier %d fois sur %d, au plus %.2f m sous le sol" % [a, prison, lieux, -sous])
+
+
+## Se poser, marcher et tomber sur ce qui dépasse du sol ; ne jamais traverser.
+func _perchoirs() -> void:
+	for a: int in [Monde.INVERSEE, Monde.MAGNETIQUE, Monde.CRISTALLINE]:
+		var r := Relief.new(Monde.new({"eclairement": 1.0, "anomalie": a, "force": 2}, 540))
+		var s := r.structures
+		var o: Structures.Objet = null
+		for x in s.objets:
+			if x != null and (o == null or x.taille > o.taille) and r.hauteur(x.c) > r.mer + 1.0:
+				o = x
+		var b := s.bornes(o.c)
+		var milieu := o.dir(Vector2(0.2, 0.3), r.rayon)
+		ok(s.nombre > 5 and b.y > b.x, "structures de %d : %d, dessus %.0f m, dessous %.0f m, sol %.0f m" % [a, s.nombre, b.y, b.x, r.hauteur(o.c)])
+		# Contact continu d'une maille à l'autre
+		var saut := 0.0
+		if a == Monde.MAGNETIQUE:
+			milieu = o.dir(Vector2(0.3, 0.0), r.rayon)  # le long de l'arche
+		if a == Monde.CRISTALLINE:
+			# Partir du côté plein, pas de l'ouverture.
+			milieu = o.dir(Vector2.from_angle((o.trou + o.n) * 0.5 * TAU / o.n) * 0.3, r.rayon)
+		var avant := s.bornes(milieu).y
+		for k in 400:
+			var y := s.bornes((milieu + (Vector3.ZERO if k == 0 else (milieu - o.c).normalized() * k * o.taille * 0.6 / 400.0 / r.rayon)).normalized()).y
+			saut = maxf(saut, absf(y - avant))
+			avant = y
+		ok(saut < 1.2, "dessus continu (saut %.2f m)" % saut)
+		# Monter dessous : on est arrêté
+		var v := Vol.new(r, r.zone_plate(o.c))
+		v.pose = false
+		v.train = true
+		v.pos = o.c * (r.rayon + minf(b.x - 6.0, (b.x + maxf(r.hauteur(o.c), 0.0)) * 0.5 + 3.0))
+		if b.x - r.hauteur(o.c) > 12.0:
+			v.gaz = 0.8
+			var passe := false
+			for i in 400:
+				v.pas(1.0 / 60.0)
+				passe = passe or r.perche(v.pos)
+			ok(not passe, "on ne traverse pas par-dessous")
+		if a != Monde.INVERSEE:
+			continue
+		v = Vol.new(r, r.zone_plate(o.c))
+		v.contact.connect(func(q: String, _n: float) -> void: dernier = q)
+		dernier = ""
+		v.pose = false
+		v.train = true
+		v.pos = o.c * (r.rayon + b.y + 30.0)
+		v.gaz = 0.36
+		for i in 60 * 40:
+			v.pas(1.0 / 60.0)
+			if v.pose:
+				break
+		ok(v.pose and r.perche(v.pos), "posé sur une île (%s)" % dernier)
+		var m := Marche.new(r, v)
+		m.sortir()
+		ok(r.perche(m.pos), "on sort sur l'île")
+		m.avant = Marche._plat(m.pos - v.pos, m.pos.normalized())
+		var chutes := [0.0]
+		m.chute.connect(func(x: float) -> void: chutes[0] = x)
+		var tombe := false
+		for i in 60 * 60:
+			m.manche = Vector2(0, 1)
+			m.pas(1.0 / 60.0, PackedVector4Array())
+			if not r.perche(m.pos) and m.au_sol:
+				tombe = true
+				break
+		ok(tombe and chutes[0] > 5.0, "au bord de l'île, on tombe (%.0f m/s)" % chutes[0])

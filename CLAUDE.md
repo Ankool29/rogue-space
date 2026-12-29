@@ -15,14 +15,17 @@ Godot **4.8-stable**, rendu Mobile, GDScript. Le joueur développe et teste uniq
 - `scripts/sim/systeme.gd` : soleil, orbites, rotation, changement de repère, guidage de la propulsion.
 - `scripts/sim/climat.gd` : température locale, gel et dégel, éclipses, marées, vent, pesanteur (`relief.climat`). `eruption.gd` : colères de l'étoile.
 - `scripts/sim/relief.gd` : forme de la planète depuis une graine, tableaux des morceaux, sol de contact.
+- `scripts/sim/anomalie.gd` : relief étrange (magnétique, cristalline, fractale, vivante, pesanteur inversée) posé sur le relief ordinaire ; `alveoles.gd` : réseau hexagonal sur la sphère. Couleurs et flore : `Monde._etrangete`. Lois : `docs/ETAPE6.md`.
+- `scripts/sim/structures.gd` : îles, arches, géodes au-dessus du sol. Tout ce qui se tient ou se heurte passe par `relief.sous(p)`, `sommet(d)`, `dans(p)`, `bloque(p)`, `perche(p)` ; `hauteur_sol` ne connaît que le sol.
 - `scripts/sim/vol.gd` : pilotage, gravité, contact au sol. Aucun affichage, coordonnées de planète.
 - `scripts/sim/marche.gd` : astronaute à pied (marche, saut, glissade, obstacles).
 - `scripts/sim/survie.gd`, `meteo.gd` : réserves (oxygène, chaleur, santé, carburant) et cycle des tempêtes.
 - `scripts/sim/semis.gd` : emplacements du décor, tuile par tuile, depuis la graine.
 - `scripts/rendu/planete.gd` : choix, calcul en arrière-plan et affichage des morceaux.
 - `scripts/rendu/vaisseau.gd` : maille du vaisseau, train, flammes, phare.
-- `scripts/rendu/astronaute.gd`, `decor.gd`, `flore.gd`, `maille.gd` : astronaute animé, décor (MultiMesh), 21 formes de rochers et plantes coloriées par planète, outils de maille.
+- `scripts/rendu/astronaute.gd`, `decor.gd`, `flore.gd`, `maille.gd` : astronaute animé, décor (MultiMesh), 34 formes de rochers et plantes coloriées par planète, outils de maille.
 - `scripts/interface/tableau.gd` : commandes tactiles et instruments, tout en `_draw`.
+- `scripts/interface/sonde.gd` : sonde photographe et son album (`user://sonde`) ; la partie en cours est sortie de l'arbre puis remise.
 - `scripts/main.gd` : assemblage, caméra, recentrage du monde, finesse automatique.
 - `shaders/atmosphere.gdshaderinc` : air commun au ciel, au relief, au décor et aux halos. Les `global` décrivent la planète où l'on est, les `own_*` chaque planète.
 
@@ -39,6 +42,6 @@ Godot **4.8-stable**, rendu Mobile, GDScript. Le joueur développe et teste uniq
 ## Vérifier
 - `timeout 180 godot --headless --import --path . < /dev/null`
 - `timeout 300 godot --headless --path . -s res://tools/verif.gd < /dev/null` doit finir par `RESULTAT echecs=0`
-- Images : `tools/planche.sh sortie.png` ; planètes : `… res://tools/captures.tscn -- univers`, voyage complet : `-- voyage`, 30 planètes : `-- galerie`, phénomènes : `-- genese`
+- Images : `tools/planche.sh sortie.png` ; planètes : `… res://tools/captures.tscn -- univers`, voyage complet : `-- voyage`, 30 planètes : `-- galerie`, phénomènes : `-- genese`, anomalies : `-- anomalies` (`a3` une seule, `r5` en sauter 5), sonde : `-- sonde 28 j3` (univers 28, planète 3)
 - Une étape = une branche `claude/etape-N` et une pull request, qui publie un APK d'essai : https://github.com/Ankool29/rogue-space/releases/download/essai/rogue-space.apk
 - Chaque push sur `main` vérifie puis publie l'APK : https://github.com/Ankool29/rogue-space/releases/download/latest/rogue-space.apk

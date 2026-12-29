@@ -37,6 +37,8 @@ var _alerte_espace := ""
 var _a_presenter := false
 var _balise := Node3D.new()
 var _depart := Vector3.ZERO
+var libre := false  # caméra tenue par la sonde
+var vue_libre := Transform3D.IDENTITY
 var _vue := Quaternion.IDENTITY
 var _recul := Vector3(0, 9, 20)
 var _sol_vue := 0.0
@@ -104,6 +106,7 @@ func _ready() -> void:
 	tableau.monter.connect(_changer.bind(false))
 	tableau.propulser.connect(_propulser)
 	tableau.nouvel_univers.connect(_nouvel_univers)
+	tableau.sonde.connect(_ouvrir_sonde)
 	tableau.graine = systeme.graine
 	_vue = vol.base.get_rotation_quaternion()
 	_ambiance()
@@ -114,7 +117,7 @@ func _ready() -> void:
 
 func _decor() -> void:
 	_soleil.light_energy = 0.95
-	_soleil.light_color = systeme.couleur
+	_soleil.light_color = systeme.couleur.lerp(Color.WHITE, 0.55)  # l'œil s'habitue : sinon tout paraît rose sous une étoile rouge
 	_soleil.shadow_enabled = true  # seul le vaisseau projette une ombre : très léger
 	_soleil.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	_soleil.directional_shadow_max_distance = 140.0
@@ -275,6 +278,25 @@ func _ambiance() -> void:
 	RenderingServer.global_shader_parameter_set("poussiere_jour", relief.monde.fiche("poussiere"))
 
 
+## La partie quitte l'écran pendant que la sonde travaille, et reprend au même point.
+func _ouvrir_sonde() -> void:
+	var parent := get_parent()
+	var arbre := get_tree()
+	var s := Sonde.new()
+	s.jeu = self
+	s.fini.connect(func() -> void:
+		s.queue_free()
+		parent.add_child(self)
+		if parent == arbre.root:
+			arbre.current_scene = self
+		camera.make_current()
+		decor._dernier = Vector3.ZERO
+		_ambiance()
+		_recentrer(true))
+	parent.add_child.call_deferred(s)
+	parent.remove_child.call_deferred(self)
+
+
 func _nouvel_univers() -> void:
 	graine_voulue = randi() % 1000000
 	get_tree().reload_current_scene()
@@ -322,16 +344,20 @@ func _climat(dt: float) -> void:
 	vol.vent = dir * f * meteo.rafale() * Reglages.VENT_VOL
 	marche.vent = dir * f * meteo.rafale() * Reglages.VENT_PIED
 	_souffle += dir * (4.0 + 22.0 * f) * dt
-	_poussiere.visible = f > 0.02
+	var brins := 1.0 if relief.monde.anomalie == Monde.INVERSEE and f <= 0.02 and p.length() < relief.rayon + relief.haut + 60.0 else 0.0
+	if brins > 0.0:
+		_souffle += p.normalized() * 1.6 * dt  # ici, la poussière monte
+	_poussiere.visible = f > 0.02 or brins > 0.0
 	if _poussiere.visible:
 		(_poussiere.multimesh.mesh as QuadMesh).material.set_shader_parameter("vent", _souffle)
+		(_poussiere.multimesh.mesh as QuadMesh).material.set_shader_parameter("brins", brins)
 	RenderingServer.global_shader_parameter_set("tempete", maxf(f, float(relief.monde.fiche("brume")) * (1.0 - smoothstep(150.0, 450.0, p.length() - relief.rayon))))
 	RenderingServer.global_shader_parameter_set("vent_dir", dir)
 	RenderingServer.global_shader_parameter_set("jour_local", _jour(p))
 	RenderingServer.global_shader_parameter_set("eclipse", relief.climat.eclipse(p))
 	eruption.pas(dt)
 	RenderingServer.global_shader_parameter_set("flash", eruption.flash)
-	RenderingServer.global_shader_parameter_set("aurore", eruption.aurore * smoothstep(0.1, 0.6, relief.monde.pression))
+	RenderingServer.global_shader_parameter_set("aurore", maxf(eruption.aurore, 0.75 if relief.monde.anomalie == Monde.MAGNETIQUE else 0.0) * smoothstep(0.1, 0.6, relief.monde.pression))
 
 
 func _survivre(dt: float) -> void:
@@ -362,7 +388,7 @@ func _a_l_ombre() -> bool:
 	var tete := marche.pos + haut * 1.5
 	for l: float in [3.0, 6.0, 12.0, 25.0, 50.0, 100.0, 200.0, 350.0]:
 		var q := tete + s * l
-		if q.length() < relief.rayon + relief.hauteur(q.normalized()):
+		if q.length() < relief.rayon + relief.hauteur(q.normalized()) or relief.dans(q, 0.0):
 			return true
 	for o in decor.obstacles(marche.pos, vol):
 		var c := Vector3(o.x, o.y, o.z) + haut * o.w * 0.6 - tete
@@ -378,6 +404,8 @@ func _degel() -> void:
 	if m.liquide == Monde.SEC or m.liquide == Monde.BANQUISE:
 		return
 	var d := (marche.pos if a_pied else vol.pos).normalized()
+	if relief.perche(marche.pos if a_pied else vol.pos):
+		return
 	if a_pied and relief.profondeur(d) - relief.climat.baisse(d) > 0.4:
 		var x := relief.climat.solide(d)
 		if x < 0.95 and x > 0.5 and _solidite >= 0.95:
@@ -447,7 +475,7 @@ func _afficher(dt: float) -> void:
 	vaisseau.transform = Transform3D(vol.base, vol.pos - origine)
 	vaisseau.montrer(vol, jour_haut, dt)
 	_secousse = move_toward(_secousse, 0.0, dt * 1.6)
-	var vue := _camera_pied(dt) if a_pied else _camera_vol(dt)
+	var vue := vue_libre if libre else _camera_pied(dt) if a_pied else _camera_vol(dt)
 	if _fondu > 0.0:
 		_fondu = maxf(_fondu - dt / 0.9, 0.0)
 		vue = vue.interpolate_with(_vue_avant, smoothstep(0.0, 1.0, _fondu))
@@ -474,7 +502,10 @@ func _camera_vol(dt: float) -> Transform3D:
 	var cible := Vector3(0, 9.0, 20.0) if vol.train else Vector3(0, 5.5, 20.0 + minf(vol.vit.length() * 0.012, 14.0))
 	_recul = _recul.lerp(cible, 1.0 - exp(-2.0 * dt))
 	var b := Basis(_vue)
-	var p := _hors_du_sol(vol.pos + b * _recul, 2.0)
+	var k := 1.0
+	while k > 0.35 and relief.dans(vol.pos + b * _recul * k, 1.5):
+		k -= 0.1  # une île ou une arche derrière : la caméra se rapproche
+	var p := _hors_du_sol(vol.pos + b * _recul * k, 2.0)
 	p += b * Vector3(sin(_t * 71.0), cos(_t * 57.0), 0) * _secousse * 0.35
 	return Transform3D(Basis.IDENTITY, p).looking_at(vol.pos + b * Vector3(0, 1.2, -9.0), b.y)
 
@@ -488,7 +519,7 @@ func _camera_pied(dt: float) -> Transform3D:
 	var tete := marche.pos + haut * 1.75
 	# Se rapproche si le vaisseau est entre la caméra et le joueur.
 	var libre := 4.6
-	while libre > 1.4 and _dans_vaisseau(tete - regard * libre):
+	while libre > 1.4 and (_dans_vaisseau(tete - regard * libre) or relief.dans(tete - regard * libre, 0.5)):
 		libre -= 0.3
 	_distance = libre if dt <= 0.0 else lerpf(_distance, libre, 1.0 - exp((-14.0 if libre < _distance else -3.0) * dt))
 	var p := _hors_du_sol(tete - regard * _distance + haut * 0.35, 0.45)
@@ -505,7 +536,7 @@ func _dans_vaisseau(p: Vector3) -> bool:
 
 func _hors_du_sol(p: Vector3, marge: float) -> Vector3:
 	var d := p.normalized()
-	var mini := relief.rayon + relief.hauteur_sol(d) + marge
+	var mini := relief.rayon + relief.sous(p) + marge
 	return d * mini if p.length() < mini else p
 
 

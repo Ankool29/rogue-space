@@ -11,12 +11,13 @@ Tu sautes de planète en planète avec un vaisseau fragile, en te posant juste a
 4. Système solaire : planètes générées, orbites, voyage (avancé à la demande du joueur)
 5. Genèse physique : les planètes sont déduites de lois, plus tirées au sort
 6. Anomalies : une cause étrange dont découlent géologie, flore et ciel
-7. Faune : animaux déduits des mêmes causes
-8. Récolte : scanner, ressources, réparations
-9. Partie complète : autres étoiles, routes, signal final, mort définitive, sauvegarde, secret propre à chaque système
-10. Lieux : grottes, ruines, lieux uniques (squelette géant, épave, monolithe, cercle de pierres)
-11. Après la mort : carnet, vaisseaux, épave
-12. Finitions : sons, équilibrage, optimisation
+7. Matières : 30 sols déduits de la chimie de l'étoile, avec leurs conséquences
+8. Faune : animaux déduits des mêmes causes
+9. Récolte : scanner, ressources, réparations
+10. Partie complète : autres étoiles, routes, signal final, mort définitive, sauvegarde, secret propre à chaque système
+11. Lieux : grottes, ruines, lieux uniques (squelette géant, épave, monolithe, cercle de pierres)
+12. Après la mort : carnet, vaisseaux, épave
+13. Finitions : sons, équilibrage, optimisation
 
 ## Hors périmètre
 Construction de base, terrain à creuser, multijoueur, combats spatiaux, commerce et factions.

@@ -46,13 +46,21 @@ func _init(g: int) -> void:
 	for k in orbites.size():
 		if absf(log(orbites[k][0] / temperee)) < absf(log(orbites[choisie][0] / temperee)):
 			choisie = k
+	# Planètes étranges : tirage à part, au moins une, jamais celle du départ.
+	var hx := RandomNumberGenerator.new()
+	hx.seed = g ^ 0x0dd
+	var etranges: Array[bool] = []
+	for k in orbites.size():
+		etranges.append(k != choisie and hx.randf() < Reglages.PART_ETRANGE)
+	if not etranges.has(true):
+		etranges[(choisie + 1 + hx.randi() % (orbites.size() - 1)) % orbites.size()] = true
 	var angle := h.randf() * TAU
 	for k in orbites.size():
 		var d: float = orbites[k][0]
 		var s: float = etoile[3] * pow(UNITE / d, 2.0)
 		# Près de l'étoile, les marées finissent par bloquer la rotation.
 		var verrou := h.randf() < (0.7 if s > 0.75 else 0.1) if etoile[3] < 0.5 else (s > 2.4 and h.randf() < 0.45)
-		var causes := {"eclairement": s, "chaleur_etoile": etoile[4], "verrou": verrou, "vivable": k == choisie}
+		var causes := {"eclairement": s, "chaleur_etoile": etoile[4], "verrou": verrou, "vivable": k == choisie, "etrange": etranges[k]}
 		var annee: float = Reglages.ANNEE * pow(d / 20000.0, 1.5)
 		if verrou:
 			causes["jour"] = annee
@@ -64,15 +72,15 @@ func _init(g: int) -> void:
 			depart = mondes.size()
 		mondes.append(m)
 		if orbites[k][1]:
-			mondes.append(_lune(h, m, s))
+			mondes.append(_lune(h, m, s, hx.randf() < Reglages.PART_ETRANGE * 0.7))
 		angle += h.randf_range(0.7, 2.2) * (1.0 if h.randf() < 0.7 else -1.0)
 
 
 ## Une lune montre toujours la même face à sa planète, qui la pétrit et peut la faire fondre.
-func _lune(h: RandomNumberGenerator, m: Monde, s: float) -> Monde:
+func _lune(h: RandomNumberGenerator, m: Monde, s: float, etrange: bool) -> Monde:
 	var annee := h.randf_range(650.0, 1000.0)
 	var petrie := clampf(m.gravite / Reglages.GRAVITE * m.rayon / 1500.0 * h.randf_range(0.0, 0.98), 0.0, 1.0)
-	var l := Monde.new({"lune": true, "eclairement": s, "chaleur_etoile": etoile[4], "volcan": petrie, "jour": annee}, h.randi())
+	var l := Monde.new({"lune": true, "eclairement": s, "chaleur_etoile": etoile[4], "volcan": petrie, "etrange": etrange, "jour": annee}, h.randi())
 	l.parent = mondes.size() - 1
 	l.orbite = m.rayon + h.randf_range(4600.0, 5400.0)
 	l.phase = h.randf() * TAU

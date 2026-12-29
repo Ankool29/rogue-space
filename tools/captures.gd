@@ -24,6 +24,36 @@ func _ready() -> void:
 		await genese()
 		get_tree().quit()
 		return
+	if OS.get_cmdline_user_args().has("anomalies"):
+		await anomalies()
+		get_tree().quit()
+		return
+	if OS.get_cmdline_user_args().has("sonde"):
+		# Univers donnés ensuite, sinon au hasard ; photos dans user://sonde
+		var gr := []
+		var seule := -1
+		for x: String in OS.get_cmdline_user_args():
+			if x.is_valid_int():
+				gr.append(int(x))
+			elif x[0] == "j":
+				seule = int(x.substr(1))
+		var hote := get_parent()
+		jeu.set_process(true)
+		jeu.tableau.sonde.emit()
+		await get_tree().create_timer(0.5).timeout
+		var so: Sonde = get_children().filter(func(n: Node) -> bool: return n is Sonde)[0]
+		await so.explorer(gr, seule)
+		await photo("s_album")
+		RenderingServer.render_loop_enabled = true
+		so._montrer(0)
+		await photo("s_grand")
+		RenderingServer.render_loop_enabled = true
+		so._fermer()
+		await get_tree().create_timer(1.0).timeout
+		print("retour au jeu : ", "ok" if jeu.is_inside_tree() and jeu.vol.pose else "ÉCHEC", " ", hote != null)
+		await photo("s_retour")
+		get_tree().quit()
+		return
 	if OS.get_cmdline_user_args().has("doigts"):
 		await doigts()
 		await tempete()
@@ -471,3 +501,54 @@ func genese() -> void:
 	RenderingServer.global_shader_parameter_set("aurore", 1.0)
 	await vue("p8_aurore", func(v: Vol) -> void:
 		placer(v, v.relief.zone_plate(-jeu.relief.climat.soleil), 25.0, false, 0.12))
+
+
+## Étape 6 : chaque anomalie, de l'espace, en vol et du sol. Option « a3 » : une seule ; « r5 » : sauter 5 planètes.
+func anomalies() -> void:
+	DirAccess.make_dir_absolute("res://captures")
+	var veut := 0
+	var saute := 0
+	for x: String in OS.get_cmdline_user_args():
+		if x.length() == 2 and x[0] == "a":
+			veut = int(x[1])
+		if x.length() == 2 and x[0] == "r":
+			saute = int(x[1])
+	for a in range(1, 6):
+		if veut and a != veut:
+			continue
+		var reste := [saute]
+		var c := chercher(func(m: Monde) -> bool:
+			if m.anomalie != a or m.force == 0 or m.parent >= 0 or m.pression < 0.3:
+				return false
+			reste[0] -= 1
+			return reste[0] < 0)
+		await charger(c[0], c[1])
+		jeu.tableau.visible = false
+		var r: Relief = jeu.relief
+		var m := r.monde
+		print("anomalie ", a, " force ", m.force, " univers ", c, " ", m.nom, " ", m.fiche("nom"), " vie %.2f" % m.vie, " g %.1f" % m.gravite)
+		soleil = jeu.systeme.soleil(jeu.ici, 0.0)
+		# Lieu étrange, éclairé, au-dessus de l'eau.
+		var d0 := soleil
+		var mieux := -1.0
+		for k in 3000:
+			var y := 1.0 - 2.0 * (k + 0.5) / 3000.0
+			var d := Vector3(cos(k * 2.399963) * sqrt(1.0 - y * y), y, sin(k * 2.399963) * sqrt(1.0 - y * y))
+			var n := 0.0
+			if d.dot(soleil) > 0.45 and d.dot(soleil) < 0.85 and r.brut(d) > r.mer + 3.0:
+				for q in 8:
+					n += r.etrangete((d + Vector3(sin(q * 2.0), cos(q * 3.0), sin(q * 5.0)) * 0.06).normalized())
+				n += sin(k * 7.0) * 0.5
+				if n > mieux:
+					mieux = n
+					d0 = d
+		await vue("n%d_a" % a, func(v: Vol) -> void: placer(v, d0, m.rayon * 1.5, false, -0.75))
+		await vue("n%d_b" % a, func(v: Vol) -> void: placer(v, d0, 190.0, false, -0.30))
+		await vue("n%d_c" % a, func(v: Vol) -> void:
+			var p := d0
+			for k in 60:
+				p = v.relief.zone_plate((d0 + Vector3(sin(k * 2.0), cos(k * 3.0), sin(k * 5.0)) * 0.004 * k).normalized())
+				if r.etrangete(p) > 0.5 and r.climat.eclipse(p * r.rayon) < 0.5:
+					break
+			placer(v, p, 9.0, true, 0.02)
+			v.base = Vol._horizontale(v.pos.normalized(), soleil.cross(v.pos.normalized()) + soleil * 0.4))

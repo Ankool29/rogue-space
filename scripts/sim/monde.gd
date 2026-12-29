@@ -5,6 +5,7 @@ extends RefCounted
 
 enum { TEMPEREE, GLACEE, DESERTIQUE, TOXIQUE, OCEANIQUE, VOLCANIQUE, MORTE, OEIL, CREPUSCULAIRE, LUXURIANTE, ETUVE, METHANE }
 enum { COLLINES, PICS, MESAS, CRATERES, DUNES, CANYONS, TERRASSES, AIGUILLES, FAILLES, VALLEES }  # formes du relief
+enum { AUCUNE, MAGNETIQUE, CRISTALLINE, FRACTALE, VIVANTE, INVERSEE }  # anomalies : docs/ETAPE6.md
 enum { SEC, EAU, ACIDE, LAVE, BANQUISE }  # ce qui remplit les creux
 
 const FORMES := ["collines", "pics", "plateaux", "cratères", "dunes", "canyons", "terrasses", "aiguilles", "failles", "vallées"]
@@ -69,6 +70,15 @@ var echelle := 1.0
 var monts := 0.0
 var liquide := SEC
 var part_mer := 0.0
+# Anomalie
+var anomalie := AUCUNE
+var force := 0  # 0 traces, 1 marquée, 2 totale
+var champ := Vector3.UP  # axe magnétique
+var respiration := 0.0
+var etr_a := Vector3.ONE  # couleurs du sol étrange : corps, relief, creux
+var etr_b := Vector3.ONE
+var etr_creux := Vector3.ZERO
+var etr_lueur := Vector3.ZERO  # lumière au fond des creux
 # Couleurs (Vector3 : rouge, vert, bleu)
 var sol: Array[Vector3] = []  # creux, plaine humide, plaine sèche, colline x2, roche x2, sommet
 var mer_claire := Vector3.ZERO
@@ -83,7 +93,7 @@ var taille_arbre := 1.0
 var _valeurs := {}
 
 
-## causes : valeurs imposées ; ce qui manque est tiré au sort. "lune", "vivable" : cas particuliers.
+## causes : valeurs imposées ; ce qui manque est tiré au sort. "lune", "vivable", "etrange" : cas particuliers.
 func _init(causes: Dictionary, g: int) -> void:
 	graine = g
 	var h := RandomNumberGenerator.new()
@@ -113,6 +123,7 @@ func _init(causes: Dictionary, g: int) -> void:
 	_ciel(h)
 	_couleurs(h)
 	_flore(h)
+	_etrangete(causes)
 	if not lune and h.randf() < (0.35 if gravite > 14.0 else 0.18):
 		anneau_bords = Vector2(rayon + 1000.0, rayon * h.randf_range(1.9, 2.5) + 700.0)
 		anneau = _rvb(h.randf(), h.randf_range(0.08, 0.45), h.randf_range(0.7, 0.95))
@@ -403,3 +414,89 @@ func _flore(h: RandomNumberGenerator) -> void:
 		else:
 			var c: Array = MINERAUX[mineral]
 			teintes.append([_rvb(c[0] + 0.03, c[1] + 0.15, 0.6), _rvb(c[0] + h.randf_range(-0.1, 0.1), c[1], 0.95)])
+
+
+## Une cause de plus : elle marque le sol et la flore sans effacer le climat.
+## Son propre hasard : le reste de la planète ne change pas.
+func _etrangete(causes: Dictionary) -> void:
+	if not causes.get("etrange", false) and not causes.has("anomalie"):
+		return
+	var h := RandomNumberGenerator.new()
+	h.seed = graine ^ 0xa110
+	# Ce qui favorise chaque anomalie.
+	var poids := [0.0,
+		0.5 * gravite / Reglages.GRAVITE + (0.5 if jour < Reglages.JOURNEE * 0.6 else 0.0),
+		0.35 + 0.5 * eau + (0.3 if volcan > 0.4 else 0.0),
+		0.75,
+		0.35 + 1.5 * vie,
+		clampf(1.5 - 1.1 * gravite / Reglages.GRAVITE, 0.3, 1.2)]
+	anomalie = causes.get("anomalie", h.rand_weighted(PackedFloat32Array(poids)))
+	force = causes.get("force", [0, 1, 1, 1, 2, 2][h.randi() % 6])
+	champ = (axe.inverse() * Vector3.UP + Vector3(h.randfn(), h.randfn(), h.randfn()) * 0.28).normalized()
+	var t := h.randf()
+	var teinte_a := Vector3.ONE  # flore étrange
+	var teinte_b := Vector3.ONE
+	match anomalie:
+		MAGNETIQUE:
+			var x: Array = [[0.62, 0.14, 0.13, 0.03, 0.62, 0.42], [0.04, 0.35, 0.15, 0.08, 0.60, 0.55], [0.58, 0.25, 0.17, 0.55, 0.20, 0.55]][h.randi() % 3]
+			etr_a = _rvb(x[0], x[1], x[2])
+			etr_b = _rvb(x[3], x[4], x[5])
+			etr_creux = etr_a * 0.6
+			teinte_a = _rvb(x[0], x[1], 0.30)
+			teinte_b = _rvb(x[3], x[4], 0.75)
+		CRISTALLINE:
+			etr_a = _rvb(t, h.randf_range(0.30, 0.55), 0.52)
+			etr_b = _rvb(t + h.randf_range(-0.10, 0.10), 0.30, 0.95)
+			etr_creux = _rvb(t, 0.6, 0.16)
+			teinte_a = _rvb(t, 0.45, 0.62)
+			teinte_b = _rvb(t + 0.08, 0.22, 1.0)
+		FRACTALE:
+			var u: float = t + [0.12, 0.33, 0.5][h.randi() % 3]
+			etr_a = _rvb(t, 0.55, 0.36)
+			etr_b = _rvb(u, 0.50, 0.90)
+			etr_creux = etr_a
+			teinte_a = _rvb(t, 0.6, 0.45)
+			teinte_b = _rvb(u, 0.6, 0.95)
+		VIVANTE:
+			var x: Array = [[0.02, 0.42, 0.66, 0.98, 0.62, 0.34], [0.07, 0.42, 0.46, 0.04, 0.55, 0.20], [0.03, 0.55, 0.86, 0.93, 0.60, 0.48], [0.80, 0.30, 0.56, 0.86, 0.55, 0.26]][h.randi() % 4]
+			etr_a = _rvb(x[0], x[1], x[2])
+			etr_b = _rvb(x[0] + 0.03, x[1] * 0.7, x[2] * 1.18)
+			etr_creux = _rvb(x[3], x[4], x[5])
+			teinte_a = _rvb(x[3], x[4], x[5] * 1.3)
+			teinte_b = _rvb(x[0] + 0.05, x[1] * 0.8, 0.95)
+			respiration = 2.2 * smoothstep(-25.0, 0.0, t_moyenne)  # engourdie par le froid
+		INVERSEE:
+			var r: Array = MINERAUX[mineral]
+			etr_a = _rvb(r[0], r[1] * 0.8, clampf(r[2] * 0.75, 0.22, 0.5))
+			etr_b = _rvb(r[0] + 0.05, r[1] * 0.5, clampf(r[2] * 1.3, 0.45, 0.85))
+			etr_creux = _rvb(t, 0.5, 0.13)
+			teinte_a = _rvb(t, 0.45, 0.42)
+			teinte_b = _rvb(t + 0.12, 0.5, 0.92)
+	if anomalie == CRISTALLINE and (volcan > 0.55 or liquide == LAVE):
+		etr_a *= 0.55
+		etr_b *= 0.7
+		etr_lueur = Vector3(1.0, 0.36, 0.06)
+	# Formes propres à l'anomalie ; les plantes ordinaires restent hors des zones étranges.
+	var formes: Array = [[], [4, 5, 12, 3], [2, 6, 13, 3], [5, 7, 14, 7], [6, 8, 15, 4], [0, 9, 16, 0]][anomalie]
+	if force > 0:
+		flore[0] = formes[0]
+		teintes[0] = [etr_a * 1.1, etr_b]
+	var libre := flore[1]  # plante ordinaire du sol
+	flore[1] = formes[1]
+	flore[2] = formes[2]
+	teintes[1] = [teinte_a, teinte_b]
+	teintes[2] = [teinte_a, teinte_b]
+	if force == 2:
+		flore[3] = formes[3] if anomalie != INVERSEE else libre
+		flore[4] = 7 if anomalie == VIVANTE else formes[2]
+		if anomalie != INVERSEE:
+			teintes[3] = [teinte_b * 0.8, teinte_a * 1.3]
+		teintes[4] = [teinte_a * 1.25, teinte_b * 0.85]
+	var parts: Array = _valeurs["parts"]
+	parts[1] = maxf(parts[1], 0.20)
+	parts[2] = maxf(parts[2], 0.18)
+
+
+## Vrai si la flore étrange ne plie pas au vent.
+func rigide() -> bool:
+	return anomalie in [MAGNETIQUE, CRISTALLINE]

@@ -4,6 +4,7 @@ extends RefCounted
 
 # --- Univers ---
 const GRAINE := 2812
+const PART_ETRANGE := 0.22  # planètes à anomalie, en plus de celle garantie par système
 const JOURNEE := 600.0  # secondes
 const ANNEE := 2700.0  # à 20 km du soleil
 

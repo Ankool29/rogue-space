@@ -57,6 +57,11 @@ func _init(r: Relief) -> void:
 	for cle: Array in [["cl_moyenne", r.monde.t_moyenne], ["cl_latitude", r.monde.t_latitude], ["cl_verrou", r.monde.t_verrou],
 			["cl_jour", r.monde.t_jour], ["cl_altitude", r.monde.t_altitude], ["gel", r.monde.gel], ["givre", r.monde.givre]]:
 		_materiau.set_shader_parameter(cle[0], cle[1])
+	for cle: Array in [["etrange", r.monde.anomalie], ["etr_a", r.monde.etr_a], ["etr_b", r.monde.etr_b], ["etr_creux", r.monde.etr_creux],
+			["etr_lueur", r.monde.etr_lueur], ["souffle", r.monde.respiration]]:
+		_materiau.set_shader_parameter(cle[0], cle[1])
+	if r.structures:
+		_batir()
 	if r.monde.anneau_bords != Vector2.ZERO:
 		_anneaux(r.monde)
 	# Halo d'air, visible quand la planète est au loin.
@@ -82,6 +87,30 @@ func _habiller(m: ShaderMaterial) -> void:
 	m.set_shader_parameter("own_couchant", relief.monde.fiche("couchant"))
 	m.set_shader_parameter("own_plein", relief.monde.fiche("plein"))
 	_materiaux.append(m)
+
+
+## Îles, arches et géodes, par région.
+func _batir() -> void:
+	for liste: Array in relief.structures.groupes():
+		var t := relief.structures.tableaux(relief, liste, (liste[0] as Structures.Objet).c * relief.rayon)
+		var fond := PackedVector2Array()
+		fond.resize(t.pts.size())
+		var tab := []
+		tab.resize(Mesh.ARRAY_MAX)
+		tab[Mesh.ARRAY_VERTEX] = t.pts
+		tab[Mesh.ARRAY_TEX_UV] = t.uv
+		tab[Mesh.ARRAY_TEX_UV2] = fond
+		tab[Mesh.ARRAY_COLOR] = t.col
+		tab[Mesh.ARRAY_CUSTOM0] = t.ecart
+		var maille := ArrayMesh.new()
+		maille.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, tab, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+		maille.surface_set_material(0, _materiau)
+		var inst := MeshInstance3D.new()
+		inst.mesh = maille
+		inst.position = t.centre
+		inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		inst.visibility_range_end = 9000.0
+		add_child(inst)
 
 
 func _anneaux(m: Monde) -> void:
@@ -280,6 +309,7 @@ func _recevoir(m: Morceau, t: Dictionary) -> void:
 	tab[Mesh.ARRAY_TEX_UV] = t.uv
 	tab[Mesh.ARRAY_CUSTOM0] = t.ecart
 	tab[Mesh.ARRAY_TEX_UV2] = t.fond
+	tab[Mesh.ARRAY_COLOR] = t.signe
 	tab[Mesh.ARRAY_INDEX] = _indices
 	var maille := ArrayMesh.new()
 	maille.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, tab, [], {},
