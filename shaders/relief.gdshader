@@ -77,6 +77,7 @@ void vertex() {
 	fond = creux_ici - baisse;
 	mouille = smoothstep(0.05, 0.5, creux_ici);
 	altitude = length(p) - own_rayon;
+	if (CUSTOM0.w >= 1.0e6 && CUSTOM0.w < 1.1e6) { altitude -= CUSTOM0.w - 1.0e6; } // île : couleurs du sol qu'elle a quitté
 	signe = COLOR.rgb;
 	if (souffle > 0.0) {
 		// Même déplacement pour deux morceaux voisins : pas de trou.

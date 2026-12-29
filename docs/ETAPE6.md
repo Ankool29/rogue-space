@@ -22,8 +22,8 @@ L'anomalie est une cause de plus dans la genèse (`Monde`), comme la masse ou l'
 
 ### Croisements avec le climat
 - Lave : les orgues rougeoient dans leurs joints, les aiguilles magnétiques sortent de la lave.
-- Gel : cristaux de glace, îles à stalactites, roche vivante engourdie qui ne respire plus.
-- Eau : orgues en gradins dans la mer, cascades figées sous les îles.
+- Gel : tout blanchit, roche vivante engourdie qui ne respire plus.
+- Eau : orgues en gradins dans la mer.
 - Sans air : flore clairsemée et minérale, la géologie porte l'anomalie.
 
 ## Ce que dit la vraie physique
@@ -41,7 +41,10 @@ L'anomalie est une cause de plus dans la genèse (`Monde`), comme la masse ou l'
 
 ## Livraison en deux APK d'essai
 - **A (codé, à essayer) :** magnétisme, cristallisation, fractale, roche vivante, sans arches ni géodes.
-- **B :** pesanteur inversée, surfaces au-dessus du sol, arches et géodes.
+- **B (codé, à essayer) :** pesanteur inversée, surfaces au-dessus du sol, arches et géodes.
+
+## Ajout du joueur : la sonde
+Depuis le vaisseau posé, une sonde visite trois univers au hasard et photographie toutes leurs planètes (espace, vol, sol). Album conservé sur le téléphone (60 planètes), avec « Jouer cet univers ». Sert à juger la variété.
 
 ## Hors étape
 Faune (étape 7), récolte (étape 8), lois de jeu et lieux uniques, sons, textes.

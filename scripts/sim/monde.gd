@@ -5,7 +5,7 @@ extends RefCounted
 
 enum { TEMPEREE, GLACEE, DESERTIQUE, TOXIQUE, OCEANIQUE, VOLCANIQUE, MORTE, OEIL, CREPUSCULAIRE, LUXURIANTE, ETUVE, METHANE }
 enum { COLLINES, PICS, MESAS, CRATERES, DUNES, CANYONS, TERRASSES, AIGUILLES, FAILLES, VALLEES }  # formes du relief
-enum { AUCUNE, MAGNETIQUE, CRISTALLINE, FRACTALE, VIVANTE }  # anomalies : docs/ETAPE6.md
+enum { AUCUNE, MAGNETIQUE, CRISTALLINE, FRACTALE, VIVANTE, INVERSEE }  # anomalies : docs/ETAPE6.md
 enum { SEC, EAU, ACIDE, LAVE, BANQUISE }  # ce qui remplit les creux
 
 const FORMES := ["collines", "pics", "plateaux", "cratères", "dunes", "canyons", "terrasses", "aiguilles", "failles", "vallées"]
@@ -428,7 +428,8 @@ func _etrangete(causes: Dictionary) -> void:
 		0.5 * gravite / Reglages.GRAVITE + (0.5 if jour < Reglages.JOURNEE * 0.6 else 0.0),
 		0.35 + 0.5 * eau + (0.3 if volcan > 0.4 else 0.0),
 		0.75,
-		0.25 + 1.1 * vie]
+		0.35 + 1.5 * vie,
+		clampf(1.5 - 1.1 * gravite / Reglages.GRAVITE, 0.3, 1.2)]
 	anomalie = causes.get("anomalie", h.rand_weighted(PackedFloat32Array(poids)))
 	force = causes.get("force", [0, 1, 1, 1, 2, 2][h.randi() % 6])
 	champ = (axe.inverse() * Vector3.UP + Vector3(h.randfn(), h.randfn(), h.randfn()) * 0.28).normalized()
@@ -464,23 +465,32 @@ func _etrangete(causes: Dictionary) -> void:
 			teinte_a = _rvb(x[3], x[4], x[5] * 1.3)
 			teinte_b = _rvb(x[0] + 0.05, x[1] * 0.8, 0.95)
 			respiration = 2.2 * smoothstep(-25.0, 0.0, t_moyenne)  # engourdie par le froid
+		INVERSEE:
+			var r: Array = MINERAUX[mineral]
+			etr_a = _rvb(r[0], r[1] * 0.8, clampf(r[2] * 0.75, 0.22, 0.5))
+			etr_b = _rvb(r[0] + 0.05, r[1] * 0.5, clampf(r[2] * 1.3, 0.45, 0.85))
+			etr_creux = _rvb(t, 0.5, 0.13)
+			teinte_a = _rvb(t, 0.45, 0.42)
+			teinte_b = _rvb(t + 0.12, 0.5, 0.92)
 	if anomalie == CRISTALLINE and (volcan > 0.55 or liquide == LAVE):
 		etr_a *= 0.55
 		etr_b *= 0.7
 		etr_lueur = Vector3(1.0, 0.36, 0.06)
 	# Formes propres à l'anomalie ; les plantes ordinaires restent hors des zones étranges.
-	var formes: Array = [[], [4, 5, 12, 3], [2, 6, 13, 3], [5, 7, 14, 7], [6, 8, 15, 4]][anomalie]
+	var formes: Array = [[], [4, 5, 12, 3], [2, 6, 13, 3], [5, 7, 14, 7], [6, 8, 15, 4], [0, 9, 16, 0]][anomalie]
 	if force > 0:
 		flore[0] = formes[0]
 		teintes[0] = [etr_a * 1.1, etr_b]
+	var libre := flore[1]  # plante ordinaire du sol
 	flore[1] = formes[1]
 	flore[2] = formes[2]
 	teintes[1] = [teinte_a, teinte_b]
 	teintes[2] = [teinte_a, teinte_b]
 	if force == 2:
-		flore[3] = formes[3]
+		flore[3] = formes[3] if anomalie != INVERSEE else libre
 		flore[4] = 7 if anomalie == VIVANTE else formes[2]
-		teintes[3] = [teinte_b * 0.8, teinte_a * 1.3]
+		if anomalie != INVERSEE:
+			teintes[3] = [teinte_b * 0.8, teinte_a * 1.3]
 		teintes[4] = [teinte_a * 1.25, teinte_b * 0.85]
 	var parts: Array = _valeurs["parts"]
 	parts[1] = maxf(parts[1], 0.20)

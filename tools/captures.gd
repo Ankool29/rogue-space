@@ -28,6 +28,32 @@ func _ready() -> void:
 		await anomalies()
 		get_tree().quit()
 		return
+	if OS.get_cmdline_user_args().has("sonde"):
+		# Univers donnés ensuite, sinon au hasard ; photos dans user://sonde
+		var gr := []
+		var seule := -1
+		for x: String in OS.get_cmdline_user_args():
+			if x.is_valid_int():
+				gr.append(int(x))
+			elif x[0] == "j":
+				seule = int(x.substr(1))
+		var hote := get_parent()
+		jeu.set_process(true)
+		jeu.tableau.sonde.emit()
+		await get_tree().create_timer(0.5).timeout
+		var so: Sonde = get_children().filter(func(n: Node) -> bool: return n is Sonde)[0]
+		await so.explorer(gr, seule)
+		await photo("s_album")
+		RenderingServer.render_loop_enabled = true
+		so._montrer(0)
+		await photo("s_grand")
+		RenderingServer.render_loop_enabled = true
+		so._fermer()
+		await get_tree().create_timer(1.0).timeout
+		print("retour au jeu : ", "ok" if jeu.is_inside_tree() and jeu.vol.pose else "ÉCHEC", " ", hote != null)
+		await photo("s_retour")
+		get_tree().quit()
+		return
 	if OS.get_cmdline_user_args().has("doigts"):
 		await doigts()
 		await tempete()
@@ -487,7 +513,7 @@ func anomalies() -> void:
 			veut = int(x[1])
 		if x.length() == 2 and x[0] == "r":
 			saute = int(x[1])
-	for a in range(1, 5):
+	for a in range(1, 6):
 		if veut and a != veut:
 			continue
 		var reste := [saute]

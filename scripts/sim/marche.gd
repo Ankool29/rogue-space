@@ -28,8 +28,17 @@ func _init(r: Relief, v: Vol) -> void:
 
 ## Place l'astronaute devant le vaisseau posé, un peu à gauche.
 func sortir() -> void:
-	var d := (vol.pos - vol.base.x * 2.6 - vol.base.z * 6.2).normalized()
-	pos = d * (relief.rayon + relief.hauteur_sol(d))
+	# Devant à gauche, sauf si c'est le vide ou un mur.
+	var d := vol.pos.normalized()
+	var sol := relief.sous(vol.pos)
+	for s: Vector2 in [Vector2(-2.6, -6.2), Vector2(2.6, -6.2), Vector2(-4.4, 0.0), Vector2(4.4, 0.0), Vector2(0.0, 6.0)]:
+		var p := (vol.pos + vol.base.x * s.x + vol.base.z * s.y).normalized() * vol.pos.length()
+		var h := relief.sous(p)
+		if s.x == -2.6 or absf(h - sol) < 3.0:
+			d = p.normalized()
+			pos = d * (relief.rayon + h)
+			if absf(h - sol) < 3.0 and not relief.bloque(pos, 1.8, 0.6):
+				break
 	vit = Vector3.ZERO
 	avant = _plat(-vol.base.z, d)
 	corps = avant
@@ -63,7 +72,7 @@ func pas(dt: float, obstacles: PackedVector4Array) -> void:
 	var allure := Reglages.VIT_MARCHE * minf(force / 0.7, 1.0)
 	if force > 0.7:
 		allure = lerpf(Reglages.VIT_MARCHE, Reglages.VIT_COURSE, (force - 0.7) / 0.3)
-	immersion = clampf(relief.fond_vivant(haut) / 1.2, 0.0, 1.0) if au_sol else 0.0
+	immersion = clampf(relief.fond_ici(pos) / 1.2, 0.0, 1.0) if au_sol else 0.0
 	allure *= lerpf(1.0, Reglages.NAGE, immersion)
 	var voulu := (avant * manche.y + droite * manche.x).normalized() * allure + vent
 	var vv := vit.dot(haut)
@@ -83,10 +92,17 @@ func pas(dt: float, obstacles: PackedVector4Array) -> void:
 	else:
 		vv -= Reglages.GRAVITE_PIED * relief.climat.pesanteur(haut) / Reglages.GRAVITE * dt
 	saut = false
+	var place := pos
 	pos += (vh + haut * vv) * dt
 	_ecarter(obstacles)
+	if relief.bloque(pos, 1.8, 0.6) and not relief.bloque(place, 1.8, 0.6):
+		pos = place + haut * vv * dt  # mur : on s'arrête, on peut encore retomber
+		vh = Vector3.ZERO
+		if relief.bloque(pos, 1.8, 0.6):
+			pos = place  # plafond
+			vv = minf(vv, 0.0)
 	var d := pos.normalized()
-	var sol := relief.rayon + relief.hauteur_sol(d)
+	var sol := relief.rayon + relief.sous(pos)
 	var dessus := pos.length() - sol
 	var tombait := not au_sol
 	if dessus <= 0.0 or (au_sol and dessus < 0.35):
@@ -107,8 +123,8 @@ func pas(dt: float, obstacles: PackedVector4Array) -> void:
 func _normale(haut: Vector3, a: Vector3, b: Vector3) -> Vector3:
 	var t := PackedVector3Array()
 	for v: Vector3 in [a, b - a * 0.5, -b - a * 0.5]:
-		var d := (pos + v * 0.7).normalized()
-		t.append(d * (relief.rayon + relief.hauteur_sol(d)))
+		var p := pos + v * 0.7 + haut * 0.3
+		t.append(p.normalized() * (relief.rayon + relief.sous(p)))
 	var n := (t[1] - t[0]).cross(t[2] - t[0]).normalized()
 	return n if n.dot(haut) > 0.0 else -n
 

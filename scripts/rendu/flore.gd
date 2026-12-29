@@ -16,9 +16,9 @@ static func maille(sorte: int, rang: int) -> Mesh:
 			"rocher":
 				[_bloc, _dalle, _colonnes, _eclats, _aiguilles, _pyramides, _pore][rang].call(st)
 			"touffe":
-				[_herbe, _fougere, _boules, _petits_cristaux, _petits_champignons, _lames, _brins_verre, _petite_fractale, _poils][rang].call(st)
+				[_herbe, _fougere, _boules, _petits_cristaux, _petits_champignons, _lames, _brins_verre, _petite_fractale, _poils, _racines][rang].call(st)
 			_:
-				[_champignon, _glacon, _cactus, _bulbe, _conifere, _palmier, _ballon, _corail, _fleur, _parasol, _cristal, _arbre_mort, _grande_lame, _arbre_verre, _arbre_fractal, _vrille][rang].call(st)
+				[_champignon, _glacon, _cactus, _bulbe, _conifere, _palmier, _ballon, _corail, _fleur, _parasol, _cristal, _arbre_mort, _grande_lame, _arbre_verre, _arbre_fractal, _vrille, _arbre_retourne][rang].call(st)
 		_faites[cle] = st.commit()
 	return _faites[cle]
 
@@ -363,3 +363,29 @@ static func _pore(st: SurfaceTool) -> void:
 	Maille.tour(st, Vector3.ZERO, [[-0.3, 1.15, 1.0], [0.25, 0.95, 0.85], [0.62, 0.55, 0.5]], _c(0.3, 0.95), 7)
 	Maille.tour(st, Vector3.ZERO, [[0.58, 0.52, 0.47], [0.74, 0.40, 0.36]], _c(1.0, 1.0), 7)
 	Maille.tour(st, Vector3.ZERO, [[0.73, 0.28, 0.25], [0.75, 0.27, 0.24]], _c(0.0, 0.25), 7)
+
+
+## Pesanteur inversée : racines qui pendent sous les îles (posées la tête en bas), arbre dont la cime tire vers le ciel.
+static func _racines(st: SurfaceTool) -> void:
+	for i in 5:
+		var an := i * 2.4
+		var a := Vector3(cos(an), 0, sin(an)) * 0.18 * sqrt(i)
+		var h := 1.0 + 0.8 * fposmod(i * 0.62, 1.0)
+		var b := a * 1.5 + Vector3(0.1 * sin(an * 2.0), h * 0.55, 0.1)
+		_branche(st, a, b, 0.05, 0.03, _c(0.1, 0.8), 3)
+		_branche(st, b, a * 1.2 + Vector3(0, h, 0), 0.03, 0.0, _c(0.75, 0.95), 3)
+
+
+static func _arbre_retourne(st: SurfaceTool) -> void:
+	# Racines à l'air, tronc effilé, feuillage qui s'étire vers le haut.
+	for i in 4:
+		var an := i * TAU / 4.0
+		var pied := Vector3(cos(an) * 0.75, -0.2, sin(an) * 0.75)
+		_branche(st, pied, Vector3(0, 0.9, 0), 0.07, 0.10, _c(0.0, 0.75), 4)
+	_branche(st, Vector3(0, 0.8, 0), Vector3(0.1, 2.3, 0), 0.13, 0.08, _c(0.1, 0.85), 5)
+	for i in 7:
+		var an := i * 2.4
+		var l := 0.20 * sqrt(i)
+		var a := Vector3(0.1 + cos(an) * l, 2.2 + 0.1 * i, sin(an) * l)
+		_branche(st, Vector3(0.1, 2.2, 0), a, 0.04, 0.03, _c(0.1, 0.8), 3)
+		_branche(st, a, a + Vector3(cos(an) * 0.15, 1.5 + 0.5 * sin(i * 3.0), sin(an) * 0.15), 0.17, 0.0, _c(0.5 + 0.07 * i, 0.95), 4)

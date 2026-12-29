@@ -17,6 +17,7 @@ var _part := 0.382  # fractale : taille d'une copie
 var _creuse := true  # fractale : pas de copie au centre
 var _sens := 1.0  # fractale : montagnes ou gouffres
 var _facettes := false
+var structures: Structures  # îles, arches, géodes ; null si l'anomalie n'en a pas
 var _tetes := PackedFloat32Array()  # cristal : hauteur de chaque colonne
 
 
@@ -54,11 +55,15 @@ func _init(m: Monde) -> void:
 			_sens = -0.8 if h.randf() < 0.22 and m.liquide == Monde.SEC else 1.0
 		Monde.VIVANTE:
 			espace = h.randf_range(110.0, 170.0) * _k
+	if m.anomalie in [Monde.INVERSEE, Monde.MAGNETIQUE, Monde.CRISTALLINE]:
+		structures = Structures.new(m, _k, _leger)
 	_alv = Alveoles.new(_rayon, espace, m.graine)
 
 
 ## Colonnes de cristal : chacune prend la hauteur du terrain en son centre. base : relief ordinaire.
 func preparer(base: Callable) -> void:
+	if structures:
+		structures.placer(_place, base)
 	if monde.anomalie != Monde.CRISTALLINE:
 		return
 	_tetes.resize(_alv.n)
@@ -69,6 +74,14 @@ func preparer(base: Callable) -> void:
 			continue
 		var h: float = base.call(c)
 		_tetes[i] = floorf(h / 5.0) * 5.0 + _alv.hasard[i] * 13.0 * _k
+
+
+## Où les structures peuvent se dresser.
+func _place(d: Vector3) -> float:
+	if monde.anomalie != Monde.MAGNETIQUE:
+		return _etendue(d)
+	var s := absf(d.dot(monde.champ))  # arches à la lisière des pôles, là où le champ s'incline
+	return 1.0 if s > [0.80, 0.55, 0.30][monde.force] and s < [0.93, 0.85, 0.75][monde.force] else 0.0
 
 
 ## Zone couverte selon la force : traces, marquée, totale.
@@ -95,6 +108,8 @@ func calculer(d: Vector3, h: float) -> Vector4:
 			return _fractale(d, h)
 		Monde.VIVANTE:
 			return _vivante(d, h)
+		Monde.INVERSEE:
+			return _inversee(d, h)
 	return Vector4(h, 0, 0, 0)
 
 
@@ -129,6 +144,17 @@ func _magnetique(d: Vector3, h: float) -> Vector4:
 
 
 func _cristalline(d: Vector3, h: float) -> Vector4:
+	# Autour d'une géode, le sol est lisse et creusé en cuvette.
+	var g := structures.part_du_bord(d)
+	if g.x < 1.45:
+		var sol: float = structures.objets[int(g.y)].alt - 2.5 * maxf(1.0 - g.x * g.x, 0.0)
+		var autour := _colonnes(d, h) if g.x > 1.1 else Vector4(h, 1, 0, 0)
+		var x := smoothstep(1.1, 1.45, g.x)
+		return Vector4(lerpf(sol, autour.x, x), lerpf(0.6, autour.y, x), 0.35 * (1.0 - x) + autour.z * x, autour.w * x)
+	return _colonnes(d, h)
+
+
+func _colonnes(d: Vector3, h: float) -> Vector4:
 	var a := _alv.proche(d)
 	var i := int(a.x)
 	var t := _tetes[i]
@@ -219,3 +245,16 @@ func _vivante(d: Vector3, h: float) -> Vector4:
 			creux = maxf(creux, 1.0 - smoothstep(0.5, 0.9, r))
 			motif = maxf(motif, exp(-pow((r - 1.05) / 0.3, 2.0)))
 	return Vector4(lerpf(h, t, z), z, motif, creux * z)
+
+
+## Sous chaque île, le vide qu'elle a laissé, à sa forme.
+func _inversee(d: Vector3, h: float) -> Vector4:
+	var z := _etendue(d) * 0.35
+	var g := structures.part_du_bord(d)
+	if g.x > 1.25:
+		return Vector4(h, z, 0.0, 0.0)
+	var o := structures.objets[int(g.y)]
+	var levre := exp(-pow((g.x - 1.02) / 0.10, 2.0)) * 3.5 * _k
+	var creux := pow(maxf(1.0 - g.x, 0.0), 0.8)
+	var pli := 0.8 + 0.7 * _pli.get_noise_3dv(d * _rayon)
+	return Vector4(h + levre - o.fond * 0.55 * creux * pli, maxf(z, 1.0 - smoothstep(0.96, 1.12, g.x)), 0.25 + 0.3 * pli, 0.75 * creux)

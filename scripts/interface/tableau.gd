@@ -6,6 +6,7 @@ signal sortir
 signal monter
 signal propulser
 signal nouvel_univers
+signal sonde
 
 const FOND := Color(0.03, 0.04, 0.09, 0.38)
 const TRAIT := Color(1, 1, 1, 0.75)
@@ -83,6 +84,10 @@ func _bouton_univers() -> Vector2:
 	return Vector2(size.x - 48, 182)
 
 
+func _bouton_sonde() -> Vector2:
+	return _bouton_univers() + Vector2(0, 84)
+
+
 func evanouir(cause: String) -> void:
 	_cause = cause
 	_noir = 3.5
@@ -144,6 +149,8 @@ func _input(e: InputEvent) -> void:
 				nouvel_univers.emit()
 			else:
 				_confirme = 3.0
+		elif vol.pose and p.distance_to(_bouton_sonde()) < 36.0:
+			sonde.emit()
 		elif p.distance_to(_bouton_train()) < 40.0:
 			if vol.pose:
 				sortir.emit()
@@ -220,6 +227,7 @@ func _draw() -> void:
 		if vol.pose:
 			_passage("sortir", 1.0)
 			_univers()
+			_icone_sonde()
 		else:
 			_train()
 	if _presente > 0.0:
@@ -301,6 +309,20 @@ func _univers() -> void:
 	draw_circle(c + Vector2(-11, 4), 2.6, col)
 	_texte(c + Vector2(0, 33), "retouche ici" if _confirme > 0.0 else "nouvel univers", 11, col if _confirme > 0.0 else Color(1, 1, 1, 0.65))
 	_texte(c + Vector2(0, 47), "n° %d" % graine, 10, DOUX)
+
+
+## Icône : une sonde à deux panneaux et son objectif.
+func _icone_sonde() -> void:
+	var c := _bouton_sonde()
+	draw_circle(c, 18, FOND)
+	draw_arc(c, 18, 0, TAU, 36, Color(TRAIT, 0.45), 1.4, true)
+	draw_rect(Rect2(c - Vector2(4, 5), Vector2(8, 10)), TRAIT, false, 1.5)
+	draw_circle(c + Vector2(0, 1), 1.9, TRAIT)
+	for s: float in [-1.0, 1.0]:
+		draw_line(c + Vector2(4 * s, 0), c + Vector2(6 * s, 0), TRAIT, 1.5)
+		draw_rect(Rect2(c + Vector2(9.5 * s - 3.5, -4), Vector2(7, 8)), TRAIT, false, 1.3)
+	draw_line(c + Vector2(0, -5), c + Vector2(0, -9), TRAIT, 1.3)
+	_texte(c + Vector2(0, 33), "sonde", 11, Color(1, 1, 1, 0.65))
 
 
 ## Nom et distance des planètes ; une flèche au bord quand elles sont hors champ.

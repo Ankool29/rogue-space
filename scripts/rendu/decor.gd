@@ -110,6 +110,10 @@ func _assembler() -> void:
 		_multi[sorte].visible_instance_count = n
 
 
+func occupe() -> bool:
+	return _tache >= 0
+
+
 func nombre() -> int:
 	var n := 0
 	for m in _multi:

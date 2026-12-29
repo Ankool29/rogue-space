@@ -30,6 +30,7 @@ var _colline := FastNoiseLite.new()
 var _detail := FastNoiseLite.new()
 var _cellule := FastNoiseLite.new()  # cratères, aiguilles, failles
 var _plaque := FastNoiseLite.new()  # hauteur propre à chaque plaque
+var structures: Structures  # ce qui se dresse au-dessus du sol, ou null
 var anomalie: Anomalie  # null sur une planète ordinaire
 
 
@@ -70,6 +71,10 @@ func _init(m: Monde) -> void:
 		mer = t[int(m.part_mer * 4000.0)]
 	bas = maxf(t[0], mer) - 25.0
 	haut = t[-1] + (45.0 if anomalie == null else 130.0)
+	if anomalie and anomalie.structures:
+		structures = anomalie.structures
+		structures.batir(self)
+		haut = maxf(haut, structures.sommet + 20.0)
 	var terre := t.slice(int(m.part_mer * 4000.0) if m.liquide != Monde.SEC else 0)
 	var n := terre.size()
 	niveaux = Vector4(terre[int(n * 0.10)], terre[int(n * 0.52)], terre[int(n * 0.80)], terre[int(n * 0.965)])
@@ -122,6 +127,65 @@ func _tout(d: Vector3) -> Vector4:
 ## 0 sur un sol ordinaire, 1 en pleine anomalie.
 func etrangete(d: Vector3) -> float:
 	return 0.0 if anomalie == null else _tout(d).y
+
+
+func ordinaire(d: Vector3) -> float:
+	return _ordinaire(d)
+
+
+## Relief étrange, sans la mer ni le grain.
+func ordinaire_etrange(d: Vector3) -> float:
+	return anomalie.calculer(d, _ordinaire(d)).x
+
+
+# --- Ce qui porte et ce qui bloque, au point p (coordonnées de planète) ---
+
+## Altitude de la surface qui porte p : le sol, ou le dessus d'une structure si p est plutôt au-dessus.
+func sous(p: Vector3) -> float:
+	var d := p.normalized()
+	var g := hauteur_sol(d)
+	if structures:
+		var b := structures.bornes(d)
+		if b.y > g and p.length() - rayon >= (maxf(b.x, g) + b.y) * 0.5:
+			return b.y
+	return g
+
+
+## Vrai si ce qui porte p est une structure et non le sol.
+func perche(p: Vector3) -> bool:
+	if structures == null:
+		return false
+	var d := p.normalized()
+	var b := structures.bornes(d)
+	return b.y > hauteur(d) and p.length() - rayon >= (b.x + b.y) * 0.5
+
+
+## Point le plus haut, sol et structures confondus.
+func sommet(d: Vector3) -> float:
+	var g := hauteur_sol(d)
+	return g if structures == null else maxf(g, structures.bornes(d).y)
+
+
+## Vrai si p est dans la matière d'une structure, à « marge » près.
+func dans(p: Vector3, marge: float) -> bool:
+	if structures == null:
+		return false
+	var b := structures.bornes(p.normalized())
+	var a := p.length() - rayon
+	return a > b.x - marge and a < b.y + marge
+
+
+## Vrai si un corps de « taille » mètres, pieds en p, est arrêté par une structure (mur ou plafond).
+func bloque(p: Vector3, taille_corps: float, marche_max: float) -> bool:
+	if structures == null:
+		return false
+	var b := structures.bornes(p.normalized())
+	var a := p.length() - rayon
+	return a + taille_corps > b.x and a < b.y - marche_max
+
+
+func fond_ici(p: Vector3) -> float:
+	return 0.0 if perche(p) else fond_vivant(p.normalized())
 
 
 func _ordinaire(d: Vector3) -> float:
@@ -197,7 +261,7 @@ func zone_plate(d: Vector3) -> Vector3:
 		var plat := true
 		for k in 8:
 			var q := (p + (a * cos(k * PI / 4) + b * sin(k * PI / 4)) * (14.0 / rayon)).normalized()
-			if absf(hauteur(q) - h) > 1.7:
+			if absf(hauteur(q) - h) > 1.7 or (structures and structures.bornes(q).y > h):
 				plat = false
 				break
 		if plat:
