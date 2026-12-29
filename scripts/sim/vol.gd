@@ -118,6 +118,8 @@ func pas(dt: float) -> void:
 	if pose:
 		vit = Vector3.ZERO
 		if gaz < 0.58 or not peut_decoller:
+			if relief.monde.marees > 0.0 and relief.profondeur(pos.normalized()) > 0.0:
+				_poser(_sous_les_pieds())  # flotte avec la marée
 			return
 		pose = false
 		vit = pos.normalized() * 2.0
@@ -178,7 +180,7 @@ func _croisiere(dt: float, haut: Vector3) -> void:
 		but -= haut * (maxf(but.dot(haut), 0.0) + 5.0 + maxf(alt, 0.0) * 0.05)
 	vit = vit.lerp(but, 1.0 - exp(-lerpf(0.7, 1.4, atmo) * dt))
 	var portance := clampf(vit.dot(avant) / Reglages.VIT_PORTANCE, 0.0, 1.0)
-	vit -= haut * relief.monde.gravite * pow(relief.rayon / pos.length(), 2.0) * (1.0 - portance) * dt
+	vit -= haut * relief.climat.pesanteur(haut) * pow(relief.rayon / pos.length(), 2.0) * (1.0 - portance) * dt
 	roulis = lerpf(roulis, -manche.x * 0.75, 1.0 - exp(-4.0 * dt))
 	assiette = lerpf(assiette, 0.0, 1.0 - exp(-4.0 * dt))
 
@@ -245,7 +247,7 @@ func _toucher() -> void:
 		return
 	var n := _normale(sol)
 	var vn := -vit.dot(n)
-	if relief.monde.liquide == Monde.LAVE and relief.profondeur(haut) > 0.3:
+	if relief.monde.liquide == Monde.LAVE and relief.fond_vivant(haut) > 0.3:
 		_rater(vn, true)
 		return
 	if vn < 0.0:

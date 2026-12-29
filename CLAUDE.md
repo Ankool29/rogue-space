@@ -11,8 +11,9 @@ Godot **4.8-stable**, rendu Mobile, GDScript. Le joueur développe et teste uniq
 
 ## Architecture
 - `scripts/reglages.gd` : toutes les valeurs de jeu.
-- `scripts/sim/monde.gd` : fiche d'une planète tirée d'une graine. Le type (9) fixe climat et danger ; forme du relief (10), couleurs, ciel, liquide, flore, anneaux et taille sont tirés séparément.
+- `scripts/sim/monde.gd` : fiche d'une planète, déduite de causes tirées au sort (éclairement, masse, eau, gaz, volcanisme, rotation) ; `Monde.new(causes, graine)`, le type n'est qu'un constat final. Lois : `docs/ETAPE5.md`.
 - `scripts/sim/systeme.gd` : soleil, orbites, rotation, changement de repère, guidage de la propulsion.
+- `scripts/sim/climat.gd` : température locale, gel et dégel, éclipses, marées, vent, pesanteur (`relief.climat`). `eruption.gd` : colères de l'étoile.
 - `scripts/sim/relief.gd` : forme de la planète depuis une graine, tableaux des morceaux, sol de contact.
 - `scripts/sim/vol.gd` : pilotage, gravité, contact au sol. Aucun affichage, coordonnées de planète.
 - `scripts/sim/marche.gd` : astronaute à pied (marche, saut, glissade, obstacles).
@@ -26,6 +27,8 @@ Godot **4.8-stable**, rendu Mobile, GDScript. Le joueur développe et teste uniq
 - `shaders/atmosphere.gdshaderinc` : air commun au ciel, au relief, au décor et aux halos. Les `global` décrivent la planète où l'on est, les `own_*` chaque planète.
 
 ## Règles
+- Climat, gel, marée et ombre d'éclipse sont calculés deux fois : `climat.gd` (jeu) et `relief.gdshader` (image). Changer les deux ensemble.
+- Hors du fil principal, n'utiliser que `climat.moyenne()`, `climat.vent()` et `hauteur_sol(d, false)`.
 - Tout se calcule dans le repère de la planète la plus proche (`ici`), qui tourne avec elle : le sol y est immobile, ce sont le soleil et les autres planètes qui bougent. Le rayon est `relief.rayon`, jamais une constante.
 - Le temps des astres est `temps` (main) ; `Systeme` est sans état.
 - Affichage recentré sur le vaisseau (`origine`) ; ne jamais supposer que la planète est en (0, 0, 0).
@@ -36,6 +39,6 @@ Godot **4.8-stable**, rendu Mobile, GDScript. Le joueur développe et teste uniq
 ## Vérifier
 - `timeout 180 godot --headless --import --path . < /dev/null`
 - `timeout 300 godot --headless --path . -s res://tools/verif.gd < /dev/null` doit finir par `RESULTAT echecs=0`
-- Images : `tools/planche.sh sortie.png` ; planètes : `… res://tools/captures.tscn -- univers`, voyage complet : `-- voyage`, 30 planètes : `-- galerie`
+- Images : `tools/planche.sh sortie.png` ; planètes : `… res://tools/captures.tscn -- univers`, voyage complet : `-- voyage`, 30 planètes : `-- galerie`, phénomènes : `-- genese`
 - Une étape = une branche `claude/etape-N` et une pull request, qui publie un APK d'essai : https://github.com/Ankool29/rogue-space/releases/download/essai/rogue-space.apk
 - Chaque push sur `main` vérifie puis publie l'APK : https://github.com/Ankool29/rogue-space/releases/download/latest/rogue-space.apk

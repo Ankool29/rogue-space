@@ -24,4 +24,8 @@ Construction de base, terrain à creuser, multijoueur, combats spatiaux, commerc
 FastNoiseLite (relief), WorkerThreadPool (calcul en arrière-plan). Aucun addon.
 
 ## Plus tard
-(rien pour l'instant)
+### Phénomènes réels
+Orbite allongée (brûle puis gèle), geysers propulseurs, air très dense, lune brisée et météores, étoile double.
+
+### Lois inventées, une par système (étape 6)
+Pierre légère (îles flottantes), lumière solide (ponts de jour), eau grimpante, temps lent, sol sensible.

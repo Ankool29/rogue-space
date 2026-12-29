@@ -59,7 +59,6 @@ const DECOR_PAR_TUILE := 26
 
 # --- Survie (réserves entre 0 et 1, durées en secondes) ---
 const OXYGENE_DUREE := 240.0  # en marchant ; deux fois moins en courant
-const AIR_ALTITUDE := 0.2  # degrés perdus par mètre
 const AIR_TEMPETE := 40.0
 const FROID := 4000.0  # à -40 degrés, la combinaison tient 100 s
 const CHAUD := 2800.0  # à 64 degrés, elle tient environ 110 s
@@ -90,3 +89,7 @@ const NAGE := 0.45  # part de la vitesse de marche
 const FROID_EAU := 40.0  # secondes pour vider la protection
 const BRULURE_ACIDE := 12.0  # secondes pour vider la santé
 const BRULURE_LAVE := 2.0
+
+# --- Éruptions de l'étoile ---
+const ERUPTION_ANNONCE := 15.0
+const RADIATIONS := 11.0  # secondes pour vider la santé, au soleil et sans air

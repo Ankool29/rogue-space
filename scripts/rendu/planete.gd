@@ -54,6 +54,9 @@ func _init(r: Relief) -> void:
 	_materiau.set_shader_parameter("mer", r.mer)
 	_materiau.set_shader_parameter("mer_claire", r.monde.mer_claire)
 	_materiau.set_shader_parameter("mer_sombre", r.monde.mer_sombre)
+	for cle: Array in [["cl_moyenne", r.monde.t_moyenne], ["cl_latitude", r.monde.t_latitude], ["cl_verrou", r.monde.t_verrou],
+			["cl_jour", r.monde.t_jour], ["cl_altitude", r.monde.t_altitude], ["gel", r.monde.gel], ["givre", r.monde.givre]]:
+		_materiau.set_shader_parameter(cle[0], cle[1])
 	if r.monde.anneau_bords != Vector2.ZERO:
 		_anneaux(r.monde)
 	# Halo d'air, visible quand la planète est au loin.
@@ -112,7 +115,13 @@ func _anneaux(m: Monde) -> void:
 ## Place la planète dans le monde affiché. soleil : direction vue de son centre.
 func situer(t: Transform3D, soleil: Vector3, loin: bool) -> void:
 	transform = t
-	_halo.visible = loin and relief.monde.type != Monde.MORTE
+	var c := relief.climat
+	_materiau.set_shader_parameter("cl_chaud", c.chaud)
+	_materiau.set_shader_parameter("occulteur", c.occulteur)
+	_materiau.set_shader_parameter("flou", c.flou)
+	_materiau.set_shader_parameter("lune", c.lune)
+	_materiau.set_shader_parameter("marees", relief.monde.marees)
+	_halo.visible = loin and relief.monde.pression > 0.0
 	for m in _materiaux:
 		m.set_shader_parameter("own_centre", t.origin)
 		m.set_shader_parameter("own_soleil", soleil)
@@ -280,7 +289,7 @@ func _recevoir(m: Morceau, t: Dictionary) -> void:
 	m.instance.mesh = maille
 	m.instance.position = t.centre
 	m.instance.visible = false
-	m.instance.extra_cull_margin = 4.0
+	m.instance.extra_cull_margin = 12.0
 	m.instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(m.instance)
 	m.en_cours = false

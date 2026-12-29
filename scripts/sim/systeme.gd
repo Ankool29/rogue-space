@@ -13,80 +13,95 @@ var rayon_soleil := 1700.0
 var bord := 60000.0
 
 
-## Couleur de la lumière, rayon, nom.
+## Couleur, rayon, nom, luminosité (Soleil = 1), température, colères.
 const ETOILES: Array = [
-	[Color(1.0, 0.64, 0.44), 1250.0, "naine rouge"], [Color(1.0, 0.82, 0.62), 1500.0, "étoile orange"],
-	[Color(1.0, 0.95, 0.86), 1800.0, "étoile jaune"], [Color(0.96, 0.98, 1.0), 1900.0, "étoile blanche"],
-	[Color(0.72, 0.84, 1.0), 2400.0, "étoile bleue"], [Color(1.0, 0.54, 0.36), 3300.0, "géante rouge"],
+	[Color(1.0, 0.64, 0.44), 1250.0, "naine rouge", 0.30, 3300.0, 0.9], [Color(1.0, 0.82, 0.62), 1500.0, "étoile orange", 0.60, 4700.0, 0.3],
+	[Color(1.0, 0.95, 0.86), 1800.0, "étoile jaune", 1.0, 5700.0, 0.15], [Color(0.96, 0.98, 1.0), 1900.0, "étoile blanche", 1.5, 7400.0, 0.1],
+	[Color(0.72, 0.84, 1.0), 2400.0, "étoile bleue", 2.6, 10500.0, 0.12], [Color(1.0, 0.54, 0.36), 3300.0, "géante rouge", 2.4, 3600.0, 0.45],
 ]
+const UNITE := 38000.0  # distance où une étoile de luminosité 1 éclaire comme le Soleil éclaire la Terre
+
+var etoile: Array
 
 
 func _init(g: int) -> void:
 	graine = g
 	var h := RandomNumberGenerator.new()
 	h.seed = g
-	var e: Array = ETOILES[h.randi() % ETOILES.size()]
-	couleur = e[0]
-	rayon_soleil = e[1] * h.randf_range(0.88, 1.12)
-	# Du plus chaud au plus froid, sans deux fois le même type.
-	var n := h.randi_range(3, 6)
-	var chauds := h.randi_range(1, 2) if n > 4 else 1
-	var froids := h.randi_range(1, 2) if n > 4 else 1
-	var types: Array = []
-	var debut: int = Monde.HABITABLES[h.randi() % Monde.HABITABLES.size()]
-	var pris := [debut]
-	types.append_array(_tirer(h, [Monde.DESERTIQUE, Monde.VOLCANIQUE, Monde.MORTE], chauds, pris))
-	var milieu := _tirer(h, [Monde.TEMPEREE, Monde.OCEANIQUE, Monde.LUXURIANTE, Monde.TOXIQUE, Monde.CRISTALLINE], n - chauds - froids - 1, pris)
-	milieu.insert(h.randi() % (milieu.size() + 1), debut)
-	types.append_array(milieu)
-	types.append_array(_tirer(h, [Monde.GLACEE, Monde.MORTE, Monde.CRISTALLINE, Monde.TOXIQUE], froids, pris))
-	var a := maxf(h.randf_range(14000.0, 18000.0), rayon_soleil * 6.5)
-	var angle := h.randf() * TAU
-	for t: int in types:
-		var m := Monde.new(t, h.randi())
-		var lune := h.randf() < 0.45 and m.anneau_bords == Vector2.ZERO
+	etoile = ETOILES[h.randi() % ETOILES.size()]
+	couleur = etoile[0]
+	rayon_soleil = etoile[1] * h.randf_range(0.88, 1.12)
+	var temperee := UNITE * sqrt(etoile[3])  # distance de la zone tempérée
+	# Orbites et lunes d'abord : la physique découle de la distance.
+	var a := maxf(maxf(14000.0, rayon_soleil * 6.5), temperee * h.randf_range(0.42, 0.68))
+	var orbites: Array = []
+	for k in h.randi_range(3, 6):
+		var lune := h.randf() < 0.48
 		if lune:
 			a += 5500.0
-		m.orbite = a
+		orbites.append([a, lune])
+		a += (5500.0 if lune else 0.0) + h.randf_range(8000.0, 12500.0)
+	bord = a + 6000.0
+	var choisie := 0
+	for k in orbites.size():
+		if absf(log(orbites[k][0] / temperee)) < absf(log(orbites[choisie][0] / temperee)):
+			choisie = k
+	var angle := h.randf() * TAU
+	for k in orbites.size():
+		var d: float = orbites[k][0]
+		var s: float = etoile[3] * pow(UNITE / d, 2.0)
+		# Près de l'étoile, les marées finissent par bloquer la rotation.
+		var verrou := h.randf() < (0.7 if s > 0.75 else 0.1) if etoile[3] < 0.5 else (s > 2.4 and h.randf() < 0.45)
+		var causes := {"eclairement": s, "chaleur_etoile": etoile[4], "verrou": verrou, "vivable": k == choisie}
+		var annee: float = Reglages.ANNEE * pow(d / 20000.0, 1.5)
+		if verrou:
+			causes["jour"] = annee
+		var m := Monde.new(causes, h.randi())
+		m.orbite = d
 		m.phase = angle
-		m.annee = Reglages.ANNEE * pow(a / 20000.0, 1.5)
-		if t == debut:
+		m.annee = annee
+		if k == choisie:
 			depart = mondes.size()
 		mondes.append(m)
-		if lune:
-			var l := Monde.new([Monde.MORTE, Monde.MORTE, Monde.GLACEE, Monde.CRISTALLINE, Monde.VOLCANIQUE][h.randi() % 5], h.randi(), true)
-			l.parent = mondes.size() - 1
-			l.orbite = m.rayon + h.randf_range(4600.0, 5400.0)
-			l.phase = h.randf() * TAU
-			l.annee = h.randf_range(650.0, 1000.0)
-			mondes.append(l)
-			a += 5500.0
-		a += h.randf_range(8000.0, 12000.0)
+		if orbites[k][1]:
+			mondes.append(_lune(h, m, s))
 		angle += h.randf_range(0.7, 2.2) * (1.0 if h.randf() < 0.7 else -1.0)
-	bord = a + 6000.0
 
 
-static func _tirer(h: RandomNumberGenerator, choix: Array, n: int, pris: Array) -> Array:
-	var libres := choix.filter(func(t: int) -> bool: return not pris.has(t))
-	var r: Array = []
-	for i in mini(n, libres.size()):
-		var t: int = libres.pop_at(h.randi() % libres.size())
-		pris.append(t)
-		r.append(t)
-	return r
+## Une lune montre toujours la même face à sa planète, qui la pétrit et peut la faire fondre.
+func _lune(h: RandomNumberGenerator, m: Monde, s: float) -> Monde:
+	var annee := h.randf_range(650.0, 1000.0)
+	var petrie := clampf(m.gravite / Reglages.GRAVITE * m.rayon / 1500.0 * h.randf_range(0.0, 0.98), 0.0, 1.0)
+	var l := Monde.new({"lune": true, "eclairement": s, "chaleur_etoile": etoile[4], "volcan": petrie, "jour": annee}, h.randi())
+	l.parent = mondes.size() - 1
+	l.orbite = m.rayon + h.randf_range(4600.0, 5400.0)
+	l.phase = h.randf() * TAU
+	l.annee = annee
+	if l.liquide == Monde.LAVE:
+		l.pourquoi = "Pétrie par sa planète jusqu'à fondre"
+	if m.liquide in [Monde.EAU, Monde.ACIDE] and not m.verrou:
+		m.marees = remap(l.rayon, 380.0, 680.0, 3.0, 8.0)
+	m.anneau_bords = Vector2.ZERO
+	return l
 
 
 ## Centre de la planète i, soleil en (0, 0, 0).
 func position(i: int, t: float) -> Vector3:
 	var m := mondes[i]
-	var a := m.phase + fmod(t / m.annee, 1.0) * TAU
+	var a := _angle(i, t)
 	var p := Vector3(cos(a), 0.0, -sin(a)) * m.orbite
 	return p if m.parent < 0 else p + position(m.parent, t)
+
+
+func _angle(i: int, t: float) -> float:
+	return mondes[i].phase + fmod(t / mondes[i].annee, 1.0) * TAU
 
 
 ## Orientation de la planète i : du repère de la planète vers celui du système.
 func base(i: int, t: float) -> Basis:
 	var m := mondes[i]
+	if m.verrou or m.parent >= 0:
+		return Basis(UP, _angle(i, t))  # une face toujours tournée vers l'astre central
 	return m.axe * Basis(UP, m.tour + fmod(t / m.jour, 1.0) * TAU)
 
 
@@ -105,9 +120,29 @@ func centre_soleil(i: int, t: float) -> Vector3:
 	return base(i, t).inverse() * -position(i, t)
 
 
-## Matin sur la planète de départ.
+## Matin sur la planète de départ, ou crépuscule sans fin si elle est verrouillée.
 func lieu_depart() -> Vector3:
-	return soleil(depart, 0.0).rotated(UP, -0.95)
+	return soleil(depart, 0.0).rotated(UP, -1.35 if mondes[depart].verrou else -0.95)
+
+
+## Met à jour le climat de la planète i : soleil, éclipse, marée.
+func situer_climat(i: int, c: Climat, t: float, eclipses: bool) -> void:
+	c.soleil = soleil(i, t)
+	c.chaud = c.soleil if mondes[i].verrou else c.soleil.rotated(UP, 0.35)
+	c.occulteur = Vector4.ZERO
+	if not eclipses:
+		return
+	var s := centre_soleil(i, t)
+	c.flou = rayon_soleil / s.length()
+	for j in mondes.size():
+		if j == i:
+			continue
+		var p := vue(i, j, t).origin
+		if mondes[j].parent == i:
+			c.lune = p.normalized()
+		var l := p.dot(c.soleil)
+		if l > 0.0 and l < s.length() and (p - c.soleil * l).length() < mondes[i].rayon + mondes[j].rayon + l * c.flou:
+			c.occulteur = Vector4(p.x, p.y, p.z, mondes[j].rayon)
 
 
 ## Dans l'espace, le vaisseau ne suit plus la rotation du sol. Renvoie l'angle appliqué autour de l'axe.

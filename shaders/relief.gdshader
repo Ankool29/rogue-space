@@ -22,6 +22,19 @@ uniform int liquide = 0; // voir Monde : 0 sec, 1 eau, 2 acide, 3 lave, 4 banqui
 uniform float mer = -1.0e9;
 uniform vec3 mer_claire;
 uniform vec3 mer_sombre;
+// Climat : mêmes formules que scripts/sim/climat.gd
+uniform float cl_moyenne = 15.0;
+uniform float cl_latitude = 30.0;
+uniform float cl_verrou = 0.0;
+uniform float cl_jour = 60.0;
+uniform float cl_altitude = 0.2;
+uniform float gel = -2.0;
+uniform bool givre = true;
+uniform vec3 cl_chaud = vec3(0.0, 1.0, 0.0); // repère de la planète
+uniform vec4 occulteur;                      // astre devant le soleil, relatif au centre
+uniform float flou = 0.05;
+uniform vec3 lune;
+uniform float marees = 0.0;
 uniform vec3 camera_ref; // caméra ramenée au-dessus du rayon moyen, voir planete.gd
 
 varying vec3 haut;
@@ -32,6 +45,9 @@ varying flat float grain; // nuance propre à chaque facette, visible de près
 varying vec3 brume;
 varying vec3 passe;
 varying float fond;
+varying float t_sol;
+varying float solide;
+varying float mouille;
 varying vec3 lieu; // position relative à la planète
 
 void vertex() {
@@ -40,13 +56,36 @@ void vertex() {
 	float m = smoothstep(CUSTOM0.w * 0.86, CUSTOM0.w * 0.995, e);
 	VERTEX += CUSTOM0.xyz * m;
 	p += CUSTOM0.xyz * m;
-	altitude = length(p) - own_rayon;
 	haut = normalize(p);
+	vec3 corps = transpose(mat3(MODEL_MATRIX)) * haut;
+	// Marée : la surface descend, au plus jusqu'au fond.
+	float c_lune = dot(corps, lune);
+	float baisse = marees * (1.0 - c_lune * c_lune);
+	float creux_ici = mix(UV2.x, UV2.y, m);
+	float descend = min(creux_ici, baisse);
+	p -= haut * descend;
+	VERTEX -= corps * descend;
+	fond = creux_ici - baisse;
+	mouille = smoothstep(0.05, 0.5, creux_ici);
+	altitude = length(p) - own_rayon;
 	teinte = UV.x;
-	fond = UV2.x;
 	lieu = p;
 	grain = (UV.y - 0.5) * 0.16 * (1.0 - smoothstep(80.0, 330.0, e));
 	jour = part_jour(haut, own_soleil);
+	float cache = 0.0;
+	if (occulteur.w > 0.0) {
+		vec3 vo = occulteur.xyz - p;
+		float lo = dot(vo, own_soleil);
+		if (lo > 0.0) {
+			float w = lo * flou;
+			cache = (1.0 - smoothstep(max(occulteur.w - w, 0.0), occulteur.w + w, length(vo - own_soleil * lo))) * min(1.0, occulteur.w * occulteur.w / (w * w));
+		}
+	}
+	jour *= 1.0 - 0.94 * cache;
+	t_sol = cl_moyenne + cl_latitude * (0.5 - 1.5 * corps.y * corps.y) - cl_verrou * corps.x;
+	float t_mer = t_sol + 0.5 * cl_jour * (smoothstep(-0.2, 0.75, dot(corps, cl_chaud)) - 0.65) - cache * (cl_jour + cl_verrou) * 0.4;
+	solide = 1.0 - smoothstep(gel - 1.5, gel + 1.5, t_mer);
+	t_sol -= max(altitude, 0.0) * cl_altitude;
 	Air a;
 	a.centre = own_centre;
 	a.rayon = own_rayon;
@@ -54,6 +93,7 @@ void vertex() {
 	a.couchant = own_couchant;
 	a.plein = own_plein;
 	a.soleil = own_soleil;
+	a.lumiere = lointaine ? 1.0 : 1.0 - 0.9 * eclipse;
 	vec3 v = p + own_centre - CAMERA_POSITION_WORLD;
 	float l = length(v);
 	v /= l;
@@ -89,7 +129,13 @@ void fragment() {
 	c = mix(c, roche, smoothstep(niveaux.z - w, niveaux.z + w, a));
 	c = mix(c, neige, smoothstep(niveaux.w - w, niveaux.w + w, a) * smoothstep(0.62, 0.78, plat));
 	c = mix(roche, c, smoothstep(0.70, 0.86, plat));
+	if (givre) {
+		// Neige là où il gèle en moyenne : pôles, sommets, face sombre.
+		float neigeux = smoothstep(-4.0, -10.0, t_sol + (teinte - 0.5) * 9.0) * smoothstep(0.60, 0.80, plat);
+		c = mix(c, vec3(0.88, 0.91, 0.96), neigeux * 0.94);
+	}
 	vec3 lueur = vec3(0.0);
+	if (liquide > 0 && liquide < 4) { c *= 1.0 - 0.35 * mouille; }
 	if (liquide == 4) {
 		c = mix(c, mix(mer_sombre, mer_claire, smoothstep(0.25, 0.7, teinte)), smoothstep(0.7, 0.3, altitude - mer));
 	} else if (liquide > 0) {
@@ -107,13 +153,21 @@ void fragment() {
 				float v = sin(r.x * 1.7 + sin(r.y * 2.3 + TIME * 0.12) * 1.5) + sin(r.z * 2.1 + sin(r.x * 1.9 - TIME * 0.09) * 1.7) + 0.6 * sin((r.x + r.y + r.z) * 5.0);
 				float veine = smoothstep(0.75, 0.0, abs(v)) + 0.35 * smoothstep(2.0, 0.0, fond);
 				lueur = mix(mer_sombre * 0.9, mer_claire * 1.5, clamp(veine, 0.0, 1.0)) * dans;
-				eau = vec3(0.04, 0.02, 0.02);
+				lueur *= 1.0 - 0.93 * solide;
+				eau = mix(vec3(0.04, 0.02, 0.02), vec3(0.13, 0.10, 0.10), solide);
 			} else {
 				vec3 r = reflect(normalize(mat3(INV_VIEW_MATRIX) * -VIEW), nl);
 				float eclat = pow(max(dot(r, own_soleil), 0.0), 90.0);
 				float ras = pow(1.0 - clamp(dot(mat3(INV_VIEW_MATRIX) * VIEW, nl), 0.0, 1.0), 3.0);
 				lueur = (own_plein * eclat * 0.8 + own_beta * 95.0 * ras) * jour * dans;
 				if (liquide == 2) { lueur += mer_claire * 0.16 * dans; }
+				// Glace : pâle, mate, fendue.
+				vec3 f = lieu * 0.11;
+				float fente = min(abs(sin(f.x + 1.7 * sin(f.z * 0.6))), abs(sin(f.z * 1.1 + 1.9 * sin(f.y * 0.7 + f.x * 0.4))));
+				vec3 glace = mix(mer_claire * 0.75, mix(mer_claire, vec3(0.90, 0.94, 0.98), 0.72), smoothstep(0.0, 0.07, fente));
+				eau = mix(eau, glace, solide);
+				lueur *= 1.0 - 0.9 * solide;
+				nl = normalize(mix(nl, h, solide));
 			}
 			c = mix(c, eau, dans);
 			NORMAL = normalize(mix(n, normalize(mat3(VIEW_MATRIX) * nl), dans));

@@ -59,7 +59,7 @@ static func tuile(relief: Relief, k: Vector3i) -> Dictionary:
 		var tour := hasard.randf() * TAU
 		var nuance := hasard.randf()
 		var d := Relief.direction(k.x, u, v)
-		var h := relief.hauteur_sol(d)
+		var h := relief.hauteur_sol(d, false)
 		if h < relief.mer + 0.6 and not (m.liquide == Monde.BANQUISE and tirage < 0.03):
 			continue
 		# Pente approchée : on saute les parois.
@@ -68,7 +68,8 @@ static func tuile(relief: Relief, k: Vector3i) -> Dictionary:
 		var pente := Vector2(relief.hauteur((d + t * (2.0 / relief.rayon)).normalized()) - h, relief.hauteur((d + w * (2.0 / relief.rayon)).normalized()) - h).length() * 0.5
 		if pente > 0.75:
 			continue
-		var bosquet := smoothstep(0.42, 0.75, relief.teinte(d))
+		var sec := relief.teinte(d)
+		var bosquet := smoothstep(0.35, 0.72, 1.0 - sec)
 		var coin := relief.bosquet(d)
 		var p_touffe: float = parts[TOUFFE] * m.densite
 		var p_arbre: float = parts[ARBRE] * m.densite * bosquet
@@ -81,6 +82,11 @@ static func tuile(relief: Relief, k: Vector3i) -> Dictionary:
 			sorte = ARBRE if coin > 0.0 else ARBRE_2
 		elif tirage < parts[ROCHER] + p_arbre + p_touffe:
 			sorte = TOUFFE if coin + (nuance - 0.5) * 0.3 > 0.0 else TOUFFE_2
+		if sorte > ROCHER and m.vie > 0.1:
+			# Chaque plante a son climat : lisière en altitude, vers les pôles et vers la nuit.
+			var froid := absf(relief.climat.moyenne(d) - maxf(h, 0.0) * m.t_altitude - m.t_vie)
+			if froid > 13.0 + 13.0 * grand or tirage > 0.9 - sec * 0.35:
+				continue
 		if sorte < 0:
 			continue
 		var s := 1.0

@@ -13,14 +13,9 @@ var immersion := 0.0  # part du corps dans un liquide
 var _cause := ""
 
 
-static func air(m: Monde, jour: float, alt: float, tempete: float) -> float:
-	return lerpf(m.fiche("air_nuit"), m.fiche("air_jour"), jour) - maxf(alt, 0.0) * Reglages.AIR_ALTITUDE - tempete * Reglages.AIR_TEMPETE
-
-
-## effort : 0 à l'arrêt, 1 en pleine course.
-func pas(dt: float, a_pied: bool, effort: float, vol: Vol, jour: float, alt: float, tempete: float) -> void:
+## temperature et immersion sont à renseigner avant. effort : 0 à l'arrêt, 1 en pleine course.
+func pas(dt: float, a_pied: bool, effort: float, vol: Vol, jour: float, tempete: float) -> void:
 	var m := vol.relief.monde
-	temperature = air(m, jour, minf(alt, 400.0), tempete)
 	if a_pied:
 		oxygene -= dt / Reglages.OXYGENE_DUREE * (1.0 + smoothstep(0.45, 1.0, effort)) * float(m.fiche("souffle"))
 		if temperature < 0.0:
@@ -32,7 +27,7 @@ func pas(dt: float, a_pied: bool, effort: float, vol: Vol, jour: float, alt: flo
 		if immersion > 0.15:
 			match m.liquide:
 				Monde.EAU:
-					chaleur -= immersion * dt / Reglages.FROID_EAU
+					chaleur -= immersion * dt / (Reglages.FROID_EAU if m.type != Monde.METHANE else 5.0)
 				Monde.ACIDE:
 					blesser(immersion * dt / Reglages.BRULURE_ACIDE, "Rongé par l'acide")
 				Monde.LAVE:

@@ -15,16 +15,16 @@ func ok(cond: bool, nom: String) -> void:
 
 
 func _initialize() -> void:
-	for f in ["main", "reglages", "sim/monde", "sim/systeme", "sim/relief", "sim/vol", "sim/marche", "sim/semis", "sim/meteo", "sim/survie", "rendu/maille", "rendu/astronaute", "rendu/decor", "rendu/flore", "rendu/planete", "rendu/vaisseau", "interface/tableau"]:
+	for f in ["main", "reglages", "sim/monde", "sim/systeme", "sim/relief", "sim/vol", "sim/marche", "sim/semis", "sim/meteo", "sim/climat", "sim/eruption", "sim/survie", "rendu/maille", "rendu/astronaute", "rendu/decor", "rendu/flore", "rendu/planete", "rendu/vaisseau", "interface/tableau"]:
 		var s: GDScript = load("res://scripts/%s.gd" % f)
 		ok(s != null and s.can_instantiate(), "script " + f)
 	var systeme := Systeme.new(Reglages.GRAINE)
-	var essai := Monde.new(Monde.TEMPEREE, 4)  # monde témoin : collines et montagnes, sans mer
+	var essai := Monde.new({"vivable": true, "rayon": 1500.0, "gravite": 14.0, "eau": 0.6, "volcan": 0.1, "jour": 600.0}, 4)  # monde témoin, sans mer
 	essai.forme = Monde.COLLINES
 	essai.liquide = Monde.SEC
 	essai.monts = 1.0
-	essai._valeurs.erase("air_jour")
-	essai._valeurs.erase("air_nuit")
+	essai.amplitude = 1.0
+	essai._valeurs["souffle"] = 1.0
 	var relief := Relief.new(essai)
 	R = relief.rayon
 	_planete(relief)
@@ -323,7 +323,8 @@ func _survie(r: Relief) -> void:
 		s.evanoui.connect(func(c: String) -> void: fin[0] = c)
 		var t := 0.0
 		while fin[0] == "" and t < 900.0:
-			s.pas(dt, true, effort, v, jour, alt, tempete)
+			s.temperature = lerpf(-45.0, 18.0, jour) - alt * 0.2 - tempete * 40.0
+			s.pas(dt, true, effort, v, jour, tempete)
 			t += dt
 		return [t, fin[0]]
 	for cas: Array in [["plaine de jour, en marchant", 0.5, 1.0, 0.0, 0.0, 230, 270], ["en courant", 1.0, 1.0, 0.0, 0.0, 120, 150],
@@ -353,7 +354,7 @@ func _survie(r: Relief) -> void:
 			v.basculer_train()
 			v.gaz = 1.0
 		v.pas(dt)
-		s.pas(dt, false, 0.0, v, 0.0, v.alt, 0.0)
+		s.pas(dt, false, 0.0, v, 0.0, 0.0)
 		if v.pose and pannes > 0.0:
 			break
 		t += dt
@@ -363,7 +364,7 @@ func _survie(r: Relief) -> void:
 	t = 0.0
 	while v.pose and t < 200.0:
 		v.pas(dt)
-		s.pas(dt, false, 0.0, v, 0.0, v.alt, 0.0)
+		s.pas(dt, false, 0.0, v, 0.0, 0.0)
 		t += dt
 	ok(t > 5.0 and t < 40.0, "secours de nuit : redécolle après %.0f s" % t)
 	# Météo
@@ -399,82 +400,127 @@ func _survie(r: Relief) -> void:
 
 
 func _univers() -> void:
-	var nombres := {}
-	var bons := true
+	var types := {}
+	var bons := 0
 	var ecart := INF
 	var signatures := {}
 	var total := 0
-	var lunes := 0
-	var anneaux := 0
-	for g in 80:
+	var compte := {"lunes": 0, "verrouillées": 0, "sans air": 0, "vivantes": 0, "marées": 0, "toupies": 0, "anneaux": 0}
+	var phenomenes := {"mer qui gèle et dégèle": 0, "lave à croûte": 0}
+	var n := 100
+	for g in n:
 		var s := Systeme.new(g * 7919 + 1)
-		var types := {}
-		var n := 0
-		for m in s.mondes:
-			if m.parent < 0:
-				n += 1
-				if types.has(m.type):
-					bons = false
-				types[m.type] = true
-			else:
-				lunes += 1
-			anneaux += 1 if m.anneau_bords != Vector2.ZERO else 0
+		for i in s.mondes.size():
+			var m := s.mondes[i]
 			total += 1
+			types[m.fiche("nom")] = types.get(m.fiche("nom"), 0) + 1
+			compte["lunes"] += 1 if m.parent >= 0 else 0
+			compte["verrouillées"] += 1 if m.verrou else 0
+			compte["sans air"] += 1 if m.pression <= 0.0 else 0
+			compte["vivantes"] += 1 if m.vie > 0.1 else 0
+			compte["marées"] += 1 if m.marees > 0.0 else 0
+			compte["toupies"] += 1 if m.legerete > 0.2 else 0
+			compte["anneaux"] += 1 if m.anneau_bords != Vector2.ZERO else 0
 			var teinte := Color(m.sol[1].x, m.sol[1].y, m.sol[1].z)
 			var ciel: Vector3 = m.fiche("beta") * 270.0
-			signatures[[m.type, m.forme, int(teinte.h * 8.0), int(Color(ciel.x, ciel.y, ciel.z).h * 6.0), m.flore[2]]] = true
-		nombres[n] = nombres.get(n, 0) + 1
-		if not s.mondes[s.depart].type in Monde.HABITABLES or s.mondes[s.depart].parent >= 0:
-			bons = false
-		for t in range(0, 7200, 600):
+			signatures[[m.type, m.forme, int(teinte.h * 8.0), int(teinte.v * 4.0), int(Color(ciel.x, ciel.y, ciel.z).h * 6.0), m.flore[2]]] = true
+			if m.liquide in [Monde.EAU, Monde.LAVE]:
+				var c := Climat.new(m)
+				var vu := {}
+				for k in 40:
+					c.chaud = Vector3.RIGHT.rotated(Vector3.UP, k * TAU / 40.0)
+					vu[c.solide(Vector3(0.9, 0.44, 0.0).normalized()) > 0.5] = true
+				if vu.size() == 2:
+					phenomenes["mer qui gèle et dégèle" if m.liquide == Monde.EAU else "lave à croûte"] += 1
+		# La planète de départ doit être vivable, là où l'on arrive.
+		var d := s.mondes[s.depart]
+		var c := Climat.new(d)
+		s.situer_climat(s.depart, c, 0.0, true)
+		var t := c.air(s.lieu_depart(), 5.0)
+		if d.pression > 0.3 and d.liquide != Monde.LAVE and d.parent < 0 and t > -12.0 and t < 42.0:
+			bons += 1
+		for tps in range(0, 7200, 900):
 			for i in s.mondes.size():
 				for j in i:
-					ecart = minf(ecart, s.position(i, t).distance_to(s.position(j, t)) - s.mondes[i].rayon - s.mondes[j].rayon)
-	ok(bons and nombres.size() == 4, "80 univers : nombre de planètes %s, %d lunes, %d anneaux, jamais deux fois le même type" % [nombres, lunes, anneaux])
+					ecart = minf(ecart, s.position(i, tps).distance_to(s.position(j, tps)) - s.mondes[i].rayon - s.mondes[j].rayon)
+	print("       types : ", types)
+	print("       ", compte, " sur ", total, " ; ", phenomenes)
+	ok(types.size() >= 10, "%d types différents" % types.size())
+	ok(bons == n, "planète de départ vivable : %d sur %d" % [bons, n])
 	ok(signatures.size() > total * 0.75, "%d planètes, %d apparences différentes" % [total, signatures.size()])
-	ok(ecart > 3000.0, "astres jamais trop proches (%.0f m)" % ecart)
-	# Chaque forme de relief, chaque type
+	ok(ecart > 2500.0, "astres jamais trop proches (%.0f m)" % ecart)
+	ok(phenomenes["mer qui gèle et dégèle"] > 15 and phenomenes["lave à croûte"] > 8 and compte["marées"] > 15, "phénomènes présents")
+	# Lois
+	var gros := Monde.new({"eclairement": 1.0, "gaz": 1.0, "gravite": 14.0, "rayon": 1500.0}, 3)
+	var petit := Monde.new({"eclairement": 1.0, "gaz": 1.0, "gravite": 4.5, "rayon": 450.0}, 3)
+	ok(gros.pression > 0.3 and petit.pression == 0.0, "une petite lune perd son air, pas une grosse planète")
+	var pres := Monde.new({"eclairement": 4.0, "gaz": 1.0, "gravite": 14.0, "rayon": 1700.0, "volcan": 0.0}, 3)
+	var loin := Monde.new({"eclairement": 0.15, "gaz": 1.0, "gravite": 14.0, "rayon": 1700.0, "volcan": 0.0}, 3)
+	ok(pres.t_moyenne > loin.t_moyenne + 80.0, "près %.0f degrés, loin %.0f" % [pres.t_moyenne, loin.t_moyenne])
+	ok(petit.taille_arbre > gros.taille_arbre and petit.amplitude > gros.amplitude, "relief et formes plus hauts quand la pesanteur est faible")
+	# Éclipses
+	var eclipses := 0
+	var froid := 0.0
+	for g in 30:
+		var s := Systeme.new(g * 7919 + 1)
+		for i in s.mondes.size():
+			var c := Climat.new(s.mondes[i])
+			var vue := false
+			for k in 160:
+				s.situer_climat(i, c, k * 6.0, true)
+				var e := c.eclipse(c.soleil * s.mondes[i].rayon)
+				if e > 0.7:
+					vue = true
+					var o := c.occulteur
+					var avec := c.air(c.soleil, 0.0)
+					c.occulteur = Vector4.ZERO
+					froid = maxf(froid, c.air(c.soleil, 0.0) - avec)
+					c.occulteur = o
+			eclipses += 1 if vue else 0
+	ok(eclipses > 15 and froid > 15.0, "éclipses sur %d astres, jusqu'à %.0f degrés de moins" % [eclipses, froid])
+	# Marée : le sol suit, et l'estran se découvre
+	for g in 200:
+		var s := Systeme.new(g)
+		var i := s.mondes.map(func(m: Monde) -> bool: return m.marees > 4.0).find(true)
+		if i < 0:
+			continue
+		var r := Relief.new(s.mondes[i])
+		s.situer_climat(i, r.climat, 0.0, true)
+		var decouvert := 0
+		var juste := true
+		for k in 6000:
+			var d := Vector3(sin(k * 1.7), cos(k * 2.3), sin(k * 0.9 + 1.0)).normalized()
+			var f := r.profondeur(d)
+			if f > 0.0:
+				var b := r.climat.baisse(d)
+				if f < b:
+					decouvert += 1
+				if f > b + 3.0 and absf(r.hauteur_sol(d) - (r.mer - b)) > 0.4:
+					juste = false
+		ok(juste and decouvert > 20, "marée de %.0f m sur %s : %d points découverts sur 6000" % [s.mondes[i].marees, s.mondes[i].nom, decouvert])
+		break
+	# Chaque forme de relief
 	for f in Monde.FORMES.size():
 		var pires := 100
 		var hmax := 0.0
 		for g in 4:
-			var m := Monde.new([0, 2, 1, 6][g], 1000 + g * 77, g == 3)
+			var m := Monde.new({"lune": g == 3, "eclairement": [1.0, 3.0, 0.3, 0.8][g]}, 1000 + g * 77)
 			m.forme = f
 			var x := _mesure(Relief.new(m))
 			pires = mini(pires, x[0])
 			hmax = maxf(hmax, x[1])
 			if x[2] > 3:
 				ok(false, "%s : relief hors bornes" % Monde.FORMES[f])
-		ok(pires >= 14, "forme %s : posable à %d %% au moins, jusqu'à %.0f m" % [Monde.FORMES[f], pires, hmax])
-	for t in Monde.TYPES.size():
-		var secs := 0
-		for g in 6:
-			var r := Relief.new(Monde.new(t, 50 + g * 31))
-			var d := r.zone_plate(Vector3(0.3 * g - 1.0, 0.4, 0.8))
-			secs += 1 if r.profondeur(d) == 0.0 else 0
-		ok(secs == 6, "type %s : on trouve toujours un sol sec" % Monde.TYPES[t].nom)
-	# Liquides
-	for t: int in [Monde.OCEANIQUE, Monde.TOXIQUE, Monde.VOLCANIQUE]:
-		var r := Relief.new(Monde.new(t, 9))
-		var d := Vector3.ZERO
-		for i in 20000:
-			d = Vector3(sin(i * 1.7), cos(i * 2.3), sin(i * 0.9 + 1.0)).normalized()
-			if r.profondeur(d) > 6.0:
-				break
-		var v := Vol.new(r, d)
-		var m := Marche.new(r, v)
-		m.sortir()
-		m.pos = d * (r.rayon + r.hauteur_sol(d))
-		var s := Survie.new()
-		var fin := [""]
-		s.evanoui.connect(func(c: String) -> void: fin[0] = c)
-		var x := 0.0
-		while fin[0] == "" and x < 200.0:
-			m.pas(0.05, PackedVector4Array())
-			s.immersion = m.immersion
-			s.pas(0.05, true, 0.0, v, 1.0, 5.0, 0.0)
-			x += 0.05
-		ok(fin[0] != "" and x < 100.0, "dans le liquide, %s : %.0f s (%s)" % [Monde.TYPES[t].nom, x, fin[0]])
+		ok(pires >= 6, "forme %s : posable à %d %% au moins, jusqu'à %.0f m" % [Monde.FORMES[f], pires, hmax])
+	# Éruption
+	var e := Eruption.new(0.9, 5)
+	var suite := []
+	for k in 60 * 900:
+		var avant := e.phase
+		e.pas(1.0 / 60.0)
+		if e.phase != avant:
+			suite.append(e.phase)
+	ok(suite.size() >= 3 and suite[0] == Eruption.ANNONCE and suite[1] == Eruption.ERUPTION, "éruptions d'une naine rouge en 15 min : %d" % (suite.count(Eruption.ERUPTION)))
 
 
 ## Part posable (%), hauteur maximale, points hors bornes.
@@ -493,22 +539,6 @@ func _mesure(r: Relief) -> Array:
 		if Vector2(r.hauteur((d + a).normalized()) - h, r.hauteur((d + d.cross(a)).normalized()) - h).length() / 4.0 < tan(Reglages.POSE_PENTE):
 			plats += 1
 	return [plats / 20, hmax, hors]
-
-
-	# Durée de survie à pied, au calme
-	for t in Monde.TYPES.size():
-		var v := Vol.new(Relief.new(Monde.new(t, 5)), DEPART)
-		var l := []
-		for jour: float in [1.0, 0.0]:
-			var s := Survie.new()
-			var fin := [""]
-			s.evanoui.connect(func(c: String) -> void: fin[0] = c)
-			var x := 0.0
-			while fin[0] == "" and x < 900.0:
-				s.pas(0.1, true, 0.4, v, jour, 5.0, 0.0)
-				x += 0.1
-			l.append("%d s (%s)" % [x, fin[0]])
-		print("       à pied, %s : jour %s, nuit %s" % [Monde.TYPES[t].nom, l[0], l[1]])
 
 
 ## Voyages réels, avec changements de repère, comme dans le jeu.

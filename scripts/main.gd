@@ -24,6 +24,9 @@ var decor: Decor
 var a_pied := false
 var survie := Survie.new()
 var meteo := Meteo.new()
+var eruption: Eruption
+var _a_l_abri := false
+var _solidite := 1.0
 var _poussiere := MultiMeshInstance3D.new()
 var _souffle := Vector3.ZERO  # déplacement cumulé de la poussière
 var origine := Vector3.ZERO  # point de la planète placé en (0, 0, 0)
@@ -61,11 +64,13 @@ func _ready() -> void:
 		p.preparer()
 		planetes.append(p)
 		add_child(p)
+	eruption = Eruption.new(systeme.etoile[5])
 	ici = systeme.depart
+	systeme.situer_climat(ici, reliefs[ici].climat, 0.0, true)
 	relief = reliefs[ici]
 	planete = planetes[ici]
 	soleil = systeme.soleil(ici, 0.0)
-	meteo.changer(relief.monde)
+	meteo.changer(relief.climat)
 	vol = Vol.new(relief, relief.zone_plate(systeme.lieu_depart()))
 	vol.arrive.connect(func() -> void: tableau.annoncer("Arrivée", Tableau.VERT, 1.5))
 	vol.contact.connect(_au_contact)
@@ -94,6 +99,7 @@ func _ready() -> void:
 	tableau.marche = marche
 	tableau.survie = survie
 	tableau.meteo = meteo
+	tableau.eruption = eruption
 	tableau.sortir.connect(_changer.bind(true))
 	tableau.monter.connect(_changer.bind(false))
 	tableau.propulser.connect(_propulser)
@@ -174,6 +180,7 @@ func _process(dt: float) -> void:
 	dt = minf(dt, 0.1)
 	_t += dt
 	temps += dt
+	systeme.situer_climat(ici, relief.climat, temps, true)
 	_climat(dt)
 	var n := ceili(dt / 0.017)
 	if a_pied:
@@ -191,7 +198,7 @@ func _process(dt: float) -> void:
 
 
 func _jour(p: Vector3) -> float:
-	return smoothstep(-0.16, 0.14, p.normalized().dot(soleil))
+	return smoothstep(-0.16, 0.14, p.normalized().dot(soleil)) * (1.0 - 0.94 * relief.climat.eclipse(p))
 
 
 ## Rotation des planètes, changement de repère, propulsion.
@@ -250,10 +257,11 @@ func _passer(j: int) -> void:
 	marche.relief = relief
 	planete.add_child(decor)
 	decor.changer(relief)
-	meteo.changer(relief.monde)
+	meteo.changer(relief.climat)
 	_vue = (b * Basis(_vue)).get_rotation_quaternion()
 	_fondu = 0.0
-	soleil = systeme.soleil(ici, temps)
+	systeme.situer_climat(ici, relief.climat, temps, true)
+	soleil = relief.climat.soleil
 	_ambiance()
 	_recentrer(true)
 	_a_presenter = true
@@ -289,6 +297,8 @@ func _astres() -> void:
 		var vers_s := s - origine - camera.position
 		var vers_p := v.origin - camera.position
 		planetes[j].visible = j == ici or vers_p.length() < vers_s.length() or vers_p.angle_to(vers_s) > asin(minf(systeme.rayon_soleil / d, 1.0))
+		if j != ici:
+			systeme.situer_climat(j, reliefs[j].climat, temps, false)
 		planetes[j].situer(v, (s - origine - v.origin).normalized(), j != ici)
 		if j != ici:
 			planetes[j].ramasser()
@@ -318,13 +328,69 @@ func _climat(dt: float) -> void:
 	RenderingServer.global_shader_parameter_set("tempete", maxf(f, float(relief.monde.fiche("brume")) * (1.0 - smoothstep(150.0, 450.0, p.length() - relief.rayon))))
 	RenderingServer.global_shader_parameter_set("vent_dir", dir)
 	RenderingServer.global_shader_parameter_set("jour_local", _jour(p))
+	RenderingServer.global_shader_parameter_set("eclipse", relief.climat.eclipse(p))
+	eruption.pas(dt)
+	RenderingServer.global_shader_parameter_set("flash", eruption.flash)
+	RenderingServer.global_shader_parameter_set("aurore", eruption.aurore * smoothstep(0.1, 0.6, relief.monde.pression))
 
 
 func _survivre(dt: float) -> void:
 	var p := marche.pos if a_pied else vol.pos
+	var d := p.normalized()
 	var alt := p.length() - relief.rayon
+	var tempete := meteo.locale(alt)
 	survie.immersion = marche.immersion if a_pied else 0.0
-	survie.pas(dt, a_pied, marche.manche.length(), vol, _jour(p), alt, meteo.locale(alt))
+	survie.temperature = relief.climat.air(d, minf(alt, 400.0), tempete)
+	survie.pas(dt, a_pied, marche.manche.length(), vol, _jour(p), tempete)
+	_radiations(dt)
+	_degel()
+
+
+## Éruption de l'étoile : à l'ombre ou à bord, rien ; au soleil, l'air protège un peu.
+func _radiations(dt: float) -> void:
+	_a_l_abri = not a_pied or (eruption.phase != Eruption.CALME and _a_l_ombre())
+	tableau.abrite = _a_l_abri
+	if eruption.flash > 0.3 and not _a_l_abri:
+		survie.blesser(dt / Reglages.RADIATIONS * exp(-relief.monde.pression * 0.45), "Brûlé par l'étoile")
+
+
+func _a_l_ombre() -> bool:
+	var haut := marche.pos.normalized()
+	var s := relief.climat.soleil
+	if haut.dot(s) < 0.0 or relief.climat.eclipse(marche.pos) > 0.8:
+		return true
+	var tete := marche.pos + haut * 1.5
+	for l: float in [3.0, 6.0, 12.0, 25.0, 50.0, 100.0, 200.0, 350.0]:
+		var q := tete + s * l
+		if q.length() < relief.rayon + relief.hauteur(q.normalized()):
+			return true
+	for o in decor.obstacles(marche.pos, vol):
+		var c := Vector3(o.x, o.y, o.z) + haut * o.w * 0.6 - tete
+		var l := c.dot(s)
+		if o.w > 0.8 and l > 0.0 and (c - s * l).length() < o.w:
+			return true
+	return false
+
+
+## Glace ou croûte sous les pieds : prévenir avant qu'elle ne cède.
+func _degel() -> void:
+	var m := relief.monde
+	if m.liquide == Monde.SEC or m.liquide == Monde.BANQUISE:
+		return
+	var d := (marche.pos if a_pied else vol.pos).normalized()
+	if a_pied and relief.profondeur(d) - relief.climat.baisse(d) > 0.4:
+		var x := relief.climat.solide(d)
+		if x < 0.95 and x > 0.5 and _solidite >= 0.95:
+			tableau.annoncer("La croûte rougeoie" if m.liquide == Monde.LAVE else "La glace craque", Tableau.ORANGE, 3.0)
+			Input.vibrate_handheld(200)
+		_solidite = x
+	else:
+		_solidite = 1.0
+	if m.liquide == Monde.LAVE and vol.pose and relief.fond_vivant(vol.pos.normalized()) > 0.3:
+		vol.ramener_au_sol()
+		tableau.annoncer("La croûte a cédé : le vaisseau s'est déplacé", Tableau.ROUGE, 3.5)
+		if not a_pied:
+			_vue = vol.base.get_rotation_quaternion()
 
 
 ## Santé à zéro : réveil à bord (la mort définitive viendra à l'étape 6).
