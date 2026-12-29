@@ -22,6 +22,7 @@ const ETOILES: Array = [
 const UNITE := 38000.0  # distance où une étoile de luminosité 1 éclaire comme le Soleil éclaire la Terre
 
 var etoile: Array
+var chimie := 0  # éléments dominants, hérités par toutes les planètes
 
 
 func _init(g: int) -> void:
@@ -54,13 +55,14 @@ func _init(g: int) -> void:
 		etranges.append(k != choisie and hx.randf() < Reglages.PART_ETRANGE)
 	if not etranges.has(true):
 		etranges[(choisie + 1 + hx.randi() % (orbites.size() - 1)) % orbites.size()] = true
+	chimie = hx.rand_weighted(PackedFloat32Array(Matiere.PART_CHIMIES))
 	var angle := h.randf() * TAU
 	for k in orbites.size():
 		var d: float = orbites[k][0]
 		var s: float = etoile[3] * pow(UNITE / d, 2.0)
 		# Près de l'étoile, les marées finissent par bloquer la rotation.
 		var verrou := h.randf() < (0.7 if s > 0.75 else 0.1) if etoile[3] < 0.5 else (s > 2.4 and h.randf() < 0.45)
-		var causes := {"eclairement": s, "chaleur_etoile": etoile[4], "verrou": verrou, "vivable": k == choisie, "etrange": etranges[k]}
+		var causes := {"eclairement": s, "chaleur_etoile": etoile[4], "verrou": verrou, "vivable": k == choisie, "etrange": etranges[k], "chimie": chimie}
 		var annee: float = Reglages.ANNEE * pow(d / 20000.0, 1.5)
 		if verrou:
 			causes["jour"] = annee
@@ -80,7 +82,7 @@ func _init(g: int) -> void:
 func _lune(h: RandomNumberGenerator, m: Monde, s: float, etrange: bool) -> Monde:
 	var annee := h.randf_range(650.0, 1000.0)
 	var petrie := clampf(m.gravite / Reglages.GRAVITE * m.rayon / 1500.0 * h.randf_range(0.0, 0.98), 0.0, 1.0)
-	var l := Monde.new({"lune": true, "eclairement": s, "chaleur_etoile": etoile[4], "volcan": petrie, "etrange": etrange, "jour": annee}, h.randi())
+	var l := Monde.new({"lune": true, "eclairement": s, "chaleur_etoile": etoile[4], "volcan": petrie, "etrange": etrange, "chimie": chimie, "jour": annee}, h.randi())
 	l.parent = mondes.size() - 1
 	l.orbite = m.rayon + h.randf_range(4600.0, 5400.0)
 	l.phase = h.randf() * TAU

@@ -34,6 +34,7 @@ var balise_distance := 0.0
 var balise_utile := true
 var reperes: Array = []  # autres planètes, vues de l'espace
 var graine := 0
+var sol := ""  # nom de la matière sous les pieds ou sous le vaisseau
 var _confirme := 0.0  # secondes pour confirmer un nouvel univers
 var _monde: Monde
 var _presente := 0.0
@@ -217,6 +218,8 @@ func _draw() -> void:
 		_balise()
 	_jauges()
 	_texte(Vector2(size.x - 34, 138), "%d ips" % Engine.get_frames_per_second(), 11, DOUX)
+	if sol != "":
+		_texte(Vector2(size.x * 0.5, 140), sol, 15, Color(1, 1, 1, 0.85))
 	if a_pied:
 		_saut()
 		if marche.peut_monter():

@@ -15,7 +15,7 @@ func ok(cond: bool, nom: String) -> void:
 
 
 func _initialize() -> void:
-	for f in ["main", "reglages", "sim/monde", "sim/alveoles", "sim/structures", "sim/anomalie", "sim/systeme", "sim/relief", "sim/vol", "sim/marche", "sim/semis", "sim/meteo", "sim/climat", "sim/eruption", "sim/survie", "rendu/maille", "rendu/astronaute", "rendu/decor", "rendu/flore", "rendu/planete", "rendu/vaisseau", "interface/tableau", "interface/sonde"]:
+	for f in ["main", "reglages", "sim/matiere", "sim/monde", "sim/alveoles", "sim/structures", "sim/anomalie", "sim/systeme", "sim/relief", "sim/vol", "sim/marche", "sim/semis", "sim/meteo", "sim/climat", "sim/eruption", "sim/survie", "rendu/maille", "rendu/astronaute", "rendu/decor", "rendu/flore", "rendu/planete", "rendu/vaisseau", "interface/tableau", "interface/sonde"]:
 		var s: GDScript = load("res://scripts/%s.gd" % f)
 		ok(s != null and s.can_instantiate(), "script " + f)
 	var systeme := Systeme.new(Reglages.GRAINE)
@@ -35,6 +35,7 @@ func _initialize() -> void:
 	_univers()
 	_voyage(systeme)
 	_anomalies()
+	_matieres()
 	print("RESULTAT echecs=%d" % echecs)
 	quit(1 if echecs else 0)
 
@@ -747,3 +748,84 @@ func _perchoirs() -> void:
 				tombe = true
 				break
 		ok(tombe and chutes[0] > 5.0, "au bord de l'île, on tombe (%.0f m/s)" % chutes[0])
+
+
+## Étape 7 : chaque matière existe quelque part, tient à la physique et se marche.
+func _matieres() -> void:
+	ok(Matiere.T.size() == 30 and Matiere.T.all(func(l: Array) -> bool: return l.size() == Matiere.COL.size()), "30 matières complètes")
+	var vues := {}
+	var chimies := {}
+	var sures := true
+	var somme := 0
+	var astres := 0
+	for g in 150:
+		var s := Systeme.new(g * 7919 + 1)
+		chimies[Matiere.CHIMIES[s.chimie]] = chimies.get(Matiere.CHIMIES[s.chimie], 0) + 1
+		for m in s.mondes:
+			var ici := {}
+			for x in m.matieres:
+				vues[Matiere.nom(x)] = vues.get(Matiere.nom(x), 0) + 1
+				ici[x] = true
+			somme += ici.size()
+			astres += 1
+			if m.anomalie in Monde.PIERRES:
+				var y := Matiere.nom(Monde.PIERRES[m.anomalie])
+				vues[y] = vues.get(y, 0) + 1
+		for x in s.mondes[s.depart].matieres:
+			sures = sures and x in Matiere.SURES
+	print("       matières : ", vues)
+	print("       chimies : ", chimies)
+	var absentes := []
+	for x in 30:
+		if not vues.has(Matiere.nom(x)):
+			absentes.append(Matiere.nom(x))
+	ok(absentes.is_empty(), "toutes les matières se rencontrent %s" % [absentes])
+	ok(sures, "départ sans sol piégé")
+	var moy := float(somme) / astres
+	ok(moy > 3.0 and moy < 5.7, "%.1f matières par planète" % moy)
+	# Le sol suit le soleil à sa façon
+	var c := Climat.new(Monde.new({"lune": true, "eclairement": 1.0}, 77))
+	c.soleil = Vector3.RIGHT
+	c.chaud = c.soleil.rotated(Vector3.UP, 0.35)
+	var t := []
+	for x: int in [Matiere.POUSSIERE, Matiere.BASALTE]:
+		t.append_array([c.surface(Vector3.RIGHT, 0.0, x), c.surface(Vector3.LEFT, 0.0, x)])
+	ok(t[0] - t[1] > 2.0 * (t[2] - t[3]), "poussière %.0f / %.0f degrés, basalte %.0f / %.0f" % t)
+	# Marche : arrêt et vitesse
+	var plat := Monde.new({"vivable": true, "rayon": 1500.0, "gravite": 14.0, "eau": 0.6, "volcan": 0.1, "jour": 600.0}, 4)
+	plat.liquide = Monde.SEC
+	plat.givre = false
+	var r := Relief.new(plat)
+	R = r.rayon
+	var arrets := {}
+	var vitesses := {}
+	for x: int in [Matiere.GRANITE, Matiere.GLACE, Matiere.SABLE, Matiere.GRAPHITE]:
+		for i in 6:
+			plat.matieres[i] = x
+		var v := Vol.new(r, r.zone_plate(DEPART))
+		var m := Marche.new(r, v)
+		m.sortir()
+		m.avant = -v.base.x
+		for i in 240:
+			m.manche = Vector2(0, 1)
+			m.pas(1.0 / 60.0, PackedVector4Array())
+		vitesses[x] = m.vit.length()
+		var p := m.pos
+		m.manche = Vector2.ZERO
+		for i in 240:
+			m.pas(1.0 / 60.0, PackedVector4Array())
+		arrets[x] = m.pos.distance_to(p)
+	ok(arrets[Matiere.GLACE] > 6.0 * arrets[Matiere.GRANITE] and arrets[Matiere.GLACE] > 5.0, "arrêt : granite %.1f m, graphite %.1f m, glace %.1f m" % [arrets[Matiere.GRANITE], arrets[Matiere.GRAPHITE], arrets[Matiere.GLACE]])
+	ok(vitesses[Matiere.SABLE] < vitesses[Matiere.GRANITE] * 0.85, "course : granite %.1f m/s, sable %.1f" % [vitesses[Matiere.GRANITE], vitesses[Matiere.SABLE]])
+	# Contact : même température, métal contre ponce
+	var pose := Vol.new(r, r.zone_plate(DEPART))
+	var pertes := []
+	for x: int in [Matiere.FER, Matiere.PONCE]:
+		var s := Survie.new()
+		s.temperature = 2.0
+		s.sol_t = -80.0
+		s.matiere = x
+		for i in 60:
+			s.pas(0.5, true, 0.3, pose, 1.0, 0.0)
+		pertes.append(100.0 - s.chaleur * 100.0)
+	ok(pertes[0] > 5.0 * pertes[1] and pertes[0] > 15.0, "sol à -80 : en 30 s, le fer prend %.0f %% de chaleur, la ponce %.0f %%" % pertes)

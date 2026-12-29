@@ -12,6 +12,7 @@ Godot **4.8-stable**, rendu Mobile, GDScript. Le joueur développe et teste uniq
 ## Architecture
 - `scripts/reglages.gd` : toutes les valeurs de jeu.
 - `scripts/sim/monde.gd` : fiche d'une planète, déduite de causes tirées au sort (éclairement, masse, eau, gaz, volcanisme, rotation) ; `Monde.new(causes, graine)`, le type n'est qu'un constat final. Lois : `docs/ETAPE5.md`.
+- `scripts/sim/matiere.gd` : les 30 sols, une ligne de propriétés chacun, et leurs chances selon la chimie de l'étoile et le climat. `relief.matiere(p)` donne celle d'un point ; mêmes règles de lieu que `relief.gdshader`. Lois : `docs/ETAPE7.md`.
 - `scripts/sim/systeme.gd` : soleil, orbites, rotation, changement de repère, guidage de la propulsion.
 - `scripts/sim/climat.gd` : température locale, gel et dégel, éclipses, marées, vent, pesanteur (`relief.climat`). `eruption.gd` : colères de l'étoile.
 - `scripts/sim/relief.gd` : forme de la planète depuis une graine, tableaux des morceaux, sol de contact.
@@ -30,6 +31,7 @@ Godot **4.8-stable**, rendu Mobile, GDScript. Le joueur développe et teste uniq
 - `shaders/atmosphere.gdshaderinc` : air commun au ciel, au relief, au décor et aux halos. Les `global` décrivent la planète où l'on est, les `own_*` chaque planète.
 
 ## Règles
+- Matières : jamais de cas particulier par planète, on ajoute une propriété au tableau. `Monde.matieres` suit l'ordre CREUX à SOMMET, comme `matieres[6]` dans le shader.
 - Climat, gel, marée et ombre d'éclipse sont calculés deux fois : `climat.gd` (jeu) et `relief.gdshader` (image). Changer les deux ensemble.
 - Hors du fil principal, n'utiliser que `climat.moyenne()`, `climat.vent()` et `hauteur_sol(d, false)`.
 - Tout se calcule dans le repère de la planète la plus proche (`ici`), qui tourne avec elle : le sol y est immobile, ce sont le soleil et les autres planètes qui bougent. Le rayon est `relief.rayon`, jamais une constante.

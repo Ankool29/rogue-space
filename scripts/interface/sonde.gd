@@ -158,6 +158,13 @@ func _remplir() -> void:
 		l.text = "%s, %s" % [p.nom, p.detail]
 		l.add_theme_font_size_override("font_size", 16)
 		bloc.add_child(l)
+		if p.has("sols"):
+			var l2 := Label.new()
+			l2.text = p.sols
+			l2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l2.add_theme_font_size_override("font_size", 13)
+			l2.modulate.a = 0.65
+			bloc.add_child(l2)
 		var rang := HBoxContainer.new()
 		rang.add_theme_constant_override("separation", 6)
 		for i in p.photos.size():
@@ -207,6 +214,8 @@ func _montrer(rang: int) -> void:
 	var p: Dictionary = _toutes[rang][0]
 	_image.texture = _lire("%s/%s.jpg" % [DOSSIER, p.photos[_toutes[rang][1]]])
 	_texte.text = "%s\n%s · univers n° %d" % [p.nom, p.detail, int(p.graine)]
+	if p.has("sols"):
+		_texte.text += "\nétoile %s\n%s" % [p.chimie, p.sols]
 	_grand.visible = true
 
 
@@ -298,7 +307,7 @@ func _visiter(j: int) -> void:
 		_legende.text = "%s · photo %d sur %d" % [nom, i + 1, vues.size()]
 		await _photographier(vues[i], i == 2, "%s_%d" % [id, i])
 		photos.append("%s_%d" % [id, i])
-	album.append({"nom": m.nom, "detail": ("lune " if m.parent >= 0 else "planète ") + str(m.fiche("nom")), "graine": v.systeme.graine, "photos": photos})
+	album.append({"nom": m.nom, "detail": ("lune " if m.parent >= 0 else "planète ") + str(m.fiche("nom")), "graine": v.systeme.graine, "sols": m.sols(), "chimie": Matiere.CHIMIES[m.chimie], "photos": photos})
 	while album.size() > PLANETES_MAX:
 		for p: String in album[0].photos:
 			DirAccess.remove_absolute("%s/%s.jpg" % [DOSSIER, p])
