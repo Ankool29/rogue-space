@@ -47,7 +47,7 @@ L'anomalie est une cause de plus dans la genèse (`Monde`), comme la masse ou l'
 Depuis le vaisseau posé, une sonde visite trois univers au hasard et photographie toutes leurs planètes (espace, vol, sol). Album conservé sur le téléphone (60 planètes), avec « Jouer cet univers ». Sert à juger la variété.
 
 ## Hors étape
-Faune (étape 7), récolte (étape 8), lois de jeu et lieux uniques, sons, textes.
+Faune (étape 8), récolte (étape 9), lois de jeu et lieux uniques, sons, textes.
 
 ## Critères de réussite, sur le téléphone
 - [ ] Reconnaître les cinq anomalies sans explication
