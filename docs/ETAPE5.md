@@ -1,6 +1,6 @@
 # Étape 5 : genèse physique
 
-Statut : En cours (validée par le joueur le 2026-12-28, à confirmer sur téléphone)
+Statut : Terminée (2026-12-29, validée par le joueur)
 
 **Objectif :** une planète surprend parce qu'elle est logique. On ne tire plus son type au sort : on tire quelques causes, et tout le reste en découle.
 
@@ -36,12 +36,12 @@ Tailles, distances et durées réduites. La température est resserrée pour res
 Anomalies et lieux uniques (étape 6), récolte (étape 7), rivières, saisons, érosion simulée dans le temps, créatures.
 
 ## Critères de réussite, sur le téléphone
-- [ ] En arrivant, on devine pourquoi la planète est comme ça
-- [ ] Au moins une situation que ni le joueur ni Claude n'avaient prévue
-- [ ] Se protéger d'une éruption derrière un rocher ou à bord
-- [ ] Marcher sur une mer gelée, puis devoir la quitter avant l'aube
-- [ ] La variété reste au moins aussi grande qu'à l'étape 4
-- [ ] Ips et temps de lancement inchangés
+- [x] En arrivant, on devine pourquoi la planète est comme ça
+- [x] Au moins une situation que ni le joueur ni Claude n'avaient prévue
+- [x] Se protéger d'une éruption derrière un rocher ou à bord
+- [x] Marcher sur une mer gelée, puis devoir la quitter avant l'aube
+- [x] La variété reste au moins aussi grande qu'à l'étape 4
+- [x] Ips et temps de lancement inchangés
 
 ## Sources
 - Température d'équilibre : https://en.wikipedia.org/wiki/Planetary_equilibrium_temperature

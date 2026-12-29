@@ -24,6 +24,11 @@ func _ready() -> void:
 		await genese()
 		get_tree().quit()
 		return
+	if OS.get_cmdline_user_args().has("doigts"):
+		await doigts()
+		await tempete()
+		get_tree().quit()
+		return
 	if OS.get_cmdline_user_args().has("voyage"):
 		await voyage()
 		get_tree().quit()
