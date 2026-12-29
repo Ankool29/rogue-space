@@ -696,6 +696,8 @@ func _perchoirs() -> void:
 		ok(s.nombre > 5 and b.y > b.x, "structures de %d : %d, dessus %.0f m, dessous %.0f m, sol %.0f m" % [a, s.nombre, b.y, b.x, r.hauteur(o.c)])
 		# Contact continu d'une maille à l'autre
 		var saut := 0.0
+		if a == Monde.MAGNETIQUE:
+			milieu = o.dir(Vector2(0.3, 0.0), r.rayon)  # le long de l'arche
 		if a == Monde.CRISTALLINE:
 			# Partir du côté plein, pas de l'ouverture.
 			milieu = o.dir(Vector2.from_angle((o.trou + o.n) * 0.5 * TAU / o.n) * 0.3, r.rayon)

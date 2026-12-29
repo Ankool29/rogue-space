@@ -117,7 +117,7 @@ func _ready() -> void:
 
 func _decor() -> void:
 	_soleil.light_energy = 0.95
-	_soleil.light_color = systeme.couleur
+	_soleil.light_color = systeme.couleur.lerp(Color.WHITE, 0.55)  # l'œil s'habitue : sinon tout paraît rose sous une étoile rouge
 	_soleil.shadow_enabled = true  # seul le vaisseau projette une ombre : très léger
 	_soleil.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	_soleil.directional_shadow_max_distance = 140.0
