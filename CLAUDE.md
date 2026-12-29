@@ -23,7 +23,7 @@ Godot **4.8-stable**, rendu Mobile, GDScript. Le joueur développe et teste uniq
 - `scripts/sim/semis.gd` : emplacements du décor, tuile par tuile, depuis la graine.
 - `scripts/rendu/planete.gd` : choix, calcul en arrière-plan et affichage des morceaux.
 - `scripts/rendu/vaisseau.gd` : maille du vaisseau, train, flammes, phare.
-- `scripts/rendu/astronaute.gd`, `decor.gd`, `flore.gd`, `maille.gd` : astronaute animé, décor (MultiMesh), 33 formes de rochers et plantes coloriées par planète, outils de maille.
+- `scripts/rendu/astronaute.gd`, `decor.gd`, `flore.gd`, `maille.gd` : astronaute animé, décor (MultiMesh), 34 formes de rochers et plantes coloriées par planète, outils de maille.
 - `scripts/interface/tableau.gd` : commandes tactiles et instruments, tout en `_draw`.
 - `scripts/interface/sonde.gd` : sonde photographe et son album (`user://sonde`) ; la partie en cours est sortie de l'arbre puis remise.
 - `scripts/main.gd` : assemblage, caméra, recentrage du monde, finesse automatique.

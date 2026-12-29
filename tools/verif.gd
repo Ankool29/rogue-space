@@ -697,12 +697,8 @@ func _perchoirs() -> void:
 		# Contact continu d'une maille à l'autre
 		var saut := 0.0
 		if a == Monde.CRISTALLINE:
-			milieu = o.c  # partir du côté plein, pas de l'ouverture
-			var plein := (o.trou + o.n) * 0.5 * TAU / o.n
-			var u0 := o.u
-			o.u = u0.rotated(o.c, plein)
-			milieu = o.dir(Vector2(0.2, 0.3), r.rayon)
-			o.u = u0
+			# Partir du côté plein, pas de l'ouverture.
+			milieu = o.dir(Vector2.from_angle((o.trou + o.n) * 0.5 * TAU / o.n) * 0.3, r.rayon)
 		var avant := s.bornes(milieu).y
 		for k in 400:
 			var y := s.bornes((milieu + (Vector3.ZERO if k == 0 else (milieu - o.c).normalized() * k * o.taille * 0.6 / 400.0 / r.rayon)).normalized()).y
